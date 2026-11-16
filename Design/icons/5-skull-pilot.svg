@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#34394A"/>
+      <stop offset="1" stop-color="#0D0F14"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.5" cy="0.38" r="0.6">
+      <stop offset="0" stop-color="#4C8DFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4C8DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="folderBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FA8FF"/>
+      <stop offset="1" stop-color="#2373E6"/>
+    </linearGradient>
+    <linearGradient id="folderFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CC2FF"/>
+      <stop offset="1" stop-color="#3A8CF2"/>
+    </linearGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDF6"/>
+      <stop offset="1" stop-color="#E4DAC2"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101A2E"/>
+      <stop offset="0.45" stop-color="#2D5FB8"/>
+      <stop offset="0.8" stop-color="#F08A4B"/>
+      <stop offset="1" stop-color="#FFC56B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE7A3"/>
+      <stop offset="1" stop-color="#C8902A"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <path id="lensShape" d="M392 572 Q392 556 410 554 L488 554 Q506 556 504 576 C500 628 476 654 442 654 C406 654 392 616 392 572 Z"/>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  </g>
+
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#spot)"/>
+
+    <!-- folder back with tab -->
+    <g filter="url(#soft)">
+      <path d="M196 500 Q196 468 228 468 L404 468 Q426 468 438 484 L462 516 L796 516 Q828 516 828 548 L828 812 Q828 844 796 844 L228 844 Q196 844 196 812 Z" fill="url(#folderBack)"/>
+    </g>
+
+    <!-- skull rising out of the folder -->
+    <g filter="url(#soft)">
+      <path d="M512 262
+               C622 262 704 340 704 450
+               C704 510 686 550 662 572
+               C660 600 648 616 628 622
+               L628 680 Q628 704 604 704
+               L420 704 Q396 704 396 680
+               L396 622
+               C376 616 364 600 362 572
+               C338 550 320 510 320 450
+               C320 340 402 262 512 262 Z"
+            fill="url(#bone)" stroke="#B9AE93" stroke-width="5"/>
+      <!-- temple and cheek shading -->
+      <path d="M372 560 C390 590 410 604 432 606" fill="none" stroke="#CFC4A8" stroke-width="10" stroke-linecap="round"/>
+      <path d="M652 560 C634 590 614 604 592 606" fill="none" stroke="#CFC4A8" stroke-width="10" stroke-linecap="round"/>
+      <!-- nose -->
+      <path d="M512 552 L536 598 Q512 610 488 598 Z" fill="#3B3428"/>
+      <!-- teeth -->
+      <line x1="420" y1="632" x2="604" y2="632" stroke="#B9AE93" stroke-width="6" stroke-linecap="round"/>
+      <g stroke="#B9AE93" stroke-width="6" stroke-linecap="round">
+        <line x1="451" y1="632" x2="451" y2="700"/>
+        <line x1="481" y1="632" x2="481" y2="700"/>
+        <line x1="512" y1="632" x2="512" y2="700"/>
+        <line x1="543" y1="632" x2="543" y2="700"/>
+        <line x1="573" y1="632" x2="573" y2="700"/>
+      </g>
+
+      <!-- aviator sunglasses -->
+      <g transform="translate(512 466) scale(1.12) translate(-512 -600)">
+        <line x1="352" y1="566" x2="396" y2="566" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+        <line x1="628" y1="566" x2="672" y2="566" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M410 552 L614 552" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M504 572 Q512 562 520 572" fill="none" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
+        <use href="#lensShape" fill="url(#lens)" stroke="url(#gold)" stroke-width="9"/>
+        <use href="#lensShape" fill="url(#lens)" stroke="url(#gold)" stroke-width="9" transform="translate(1024 0) scale(-1 1)"/>
+        <path d="M410 576 Q414 566 430 566" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="9" stroke-linecap="round"/>
+        <path d="M534 576 Q538 566 554 566" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="9" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <!-- folder front pocket covering the jaw -->
+    <g filter="url(#soft)">
+      <rect x="196" y="672" width="632" height="172" rx="34" fill="url(#folderFront)"/>
+      <rect x="196" y="672" width="632" height="8" rx="4" fill="#FFFFFF" opacity="0.55"/>
+    </g>
+  </g>
+</svg>

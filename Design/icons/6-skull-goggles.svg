@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#F7F8FA"/>
+      <stop offset="0.6" stop-color="#E3E6EA"/>
+      <stop offset="1" stop-color="#C6CAD1"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.5" cy="0.35" r="0.6">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="folderBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FA8FF"/>
+      <stop offset="1" stop-color="#2373E6"/>
+    </linearGradient>
+    <linearGradient id="folderFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CC2FF"/>
+      <stop offset="1" stop-color="#3A8CF2"/>
+    </linearGradient>
+    <radialGradient id="skull" cx="0.42" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#4A4D57"/>
+      <stop offset="0.6" stop-color="#22242B"/>
+      <stop offset="1" stop-color="#0E0F13"/>
+    </radialGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8A5332"/>
+      <stop offset="1" stop-color="#4A2816"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE3A0"/>
+      <stop offset="0.5" stop-color="#C8913A"/>
+      <stop offset="1" stop-color="#7A4E18"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#CDE8F7"/>
+      <stop offset="0.45" stop-color="#6F9FC0"/>
+      <stop offset="1" stop-color="#22394F"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.4"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#1A1E26" flood-opacity="0.35"/>
+    </filter>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <clipPath id="skullClip">
+      <path d="M512 212 C628 212 714 296 714 412 C714 478 694 522 668 546 C666 576 654 594 632 600 L632 666 Q632 692 606 692 L418 692 Q392 692 392 666 L392 600 C370 594 358 576 356 546 C330 522 310 478 310 412 C310 296 396 212 512 212 Z"/>
+    </clipPath>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  </g>
+
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#spot)"/>
+
+    <!-- folder -->
+    <g filter="url(#soft)">
+      <path d="M190 560 Q190 528 222 528 L398 528 Q420 528 432 544 L456 576 L802 576 Q834 576 834 608 L834 820 Q834 852 802 852 L222 852 Q190 852 190 820 Z" fill="url(#folderBack)"/>
+      <rect x="190" y="660" width="644" height="192" rx="34" fill="url(#folderFront)"/>
+      <rect x="190" y="660" width="644" height="8" rx="4" fill="#FFFFFF" opacity="0.55"/>
+    </g>
+
+    <!-- black skull, fully visible in front of the folder -->
+    <g filter="url(#soft)">
+      <path d="M512 212 C628 212 714 296 714 412 C714 478 694 522 668 546 C666 576 654 594 632 600 L632 666 Q632 692 606 692 L418 692 Q392 692 392 666 L392 600 C370 594 358 576 356 546 C330 522 310 478 310 412 C310 296 396 212 512 212 Z"
+            fill="url(#skull)" stroke="#8C909C" stroke-width="6"/>
+    </g>
+    <g clip-path="url(#skullClip)">
+      <!-- rim light along the crown -->
+      <path d="M352 360 C380 270 450 236 512 236" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="16" stroke-linecap="round"/>
+      <!-- leather head strap around the skull -->
+      <path d="M300 396 C360 372 664 372 724 396 L724 452 C664 430 360 430 300 452 Z" fill="url(#leather)"/>
+      <path d="M300 404 C360 382 664 382 724 404" fill="none" stroke="#C99A6B" stroke-width="3" stroke-dasharray="10 8"/>
+      <path d="M300 444 C360 422 664 422 724 444" fill="none" stroke="#C99A6B" stroke-width="3" stroke-dasharray="10 8"/>
+    </g>
+    <!-- cheekbones, nose and teeth -->
+    <path d="M370 540 C390 568 412 580 436 582" fill="none" stroke="#5E626D" stroke-width="10" stroke-linecap="round"/>
+    <path d="M654 540 C634 568 612 580 588 582" fill="none" stroke="#5E626D" stroke-width="10" stroke-linecap="round"/>
+    <path d="M512 520 L538 570 Q512 582 486 570 Z" fill="#000000" stroke="#6A6E79" stroke-width="5" stroke-linejoin="round"/>
+    <line x1="420" y1="612" x2="604" y2="612" stroke="#6A6E79" stroke-width="6" stroke-linecap="round"/>
+    <g stroke="#6A6E79" stroke-width="6" stroke-linecap="round">
+      <line x1="452" y1="612" x2="452" y2="688"/>
+      <line x1="482" y1="612" x2="482" y2="688"/>
+      <line x1="512" y1="612" x2="512" y2="688"/>
+      <line x1="542" y1="612" x2="542" y2="688"/>
+      <line x1="572" y1="612" x2="572" y2="688"/>
+    </g>
+
+    <!-- vintage flying goggles -->
+    <g filter="url(#soft)">
+      <!-- leather bridge -->
+      <rect x="486" y="430" width="52" height="34" rx="12" fill="url(#leather)"/>
+      <!-- leather cups -->
+      <circle cx="432" cy="448" r="86" fill="url(#leather)"/>
+      <circle cx="592" cy="448" r="86" fill="url(#leather)"/>
+      <circle cx="432" cy="448" r="78" fill="none" stroke="#C99A6B" stroke-width="3" stroke-dasharray="9 7"/>
+      <circle cx="592" cy="448" r="78" fill="none" stroke="#C99A6B" stroke-width="3" stroke-dasharray="9 7"/>
+      <!-- brass rims and glass -->
+      <circle cx="432" cy="448" r="62" fill="url(#glass)" stroke="url(#brass)" stroke-width="14"/>
+      <circle cx="592" cy="448" r="62" fill="url(#glass)" stroke="url(#brass)" stroke-width="14"/>
+      <!-- rim rivets -->
+      <g fill="#FFE3A0">
+        <circle cx="432" cy="379" r="5"/><circle cx="432" cy="517" r="5"/><circle cx="363" cy="448" r="5"/><circle cx="501" cy="448" r="5"/>
+        <circle cx="592" cy="379" r="5"/><circle cx="592" cy="517" r="5"/><circle cx="523" cy="448" r="5"/><circle cx="661" cy="448" r="5"/>
+      </g>
+      <!-- reflections -->
+      <path d="M396 430 A40 40 0 0 1 430 400" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="10" stroke-linecap="round"/>
+      <path d="M556 430 A40 40 0 0 1 590 400" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="458" cy="476" r="7" fill="#FFFFFF" opacity="0.6"/>
+      <circle cx="618" cy="476" r="7" fill="#FFFFFF" opacity="0.6"/>
+    </g>
+  </g>
+</svg>
