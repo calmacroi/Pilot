@@ -109,3 +109,7 @@ drop moves, across volumes it copies, like Finder.
 Concepts live in `Design/icons` (SVG sources, PNG renders and `concepts.png` side by side).
 `./scripts/make-icon.sh Design/icons/<concept>.svg` builds `Resources/AppIcon.icns` from one and
 remembers the choice in `Design/icons/CHOSEN`; `build-app.sh` bundles it.
+
+## License
+
+[MIT](LICENSE)
