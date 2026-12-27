@@ -1,7 +1,8 @@
 # Pilot
 
 A file browser for macOS 14+ combining TotalFinder (tabs, dual pane, folders on top, cut & paste)
-with Path Finder's power tools (inspector, Drop Stack, batch rename, folder sizes, compare & sync, terminal).
+with Path Finder's power tools (inspector, Drop Stack, batch rename, folder sizes, terminal) and
+ForkLift's server features (SFTP, transfer queue, sync, remote editing).
 It runs as a standalone SwiftUI app, so it needs no Finder injection and works with System Integrity Protection on.
 
 ## Build, run, test
@@ -10,7 +11,7 @@ It runs as a standalone SwiftUI app, so it needs no Finder injection and works w
 ./scripts/build-app.sh            # builds build/Pilot.app
 ./scripts/build-app.sh --install  # also copies it to ~/Applications
 open build/Pilot.app
-swift test                        # batch rename and folder comparison tests
+swift test                        # includes SFTP tests against a private sshd on localhost
 ```
 
 You can also open `Package.swift` in Xcode and run the `Pilot` scheme. Preferences (terminal app,
@@ -27,7 +28,11 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 | Switch pane | ⌥⌘U, or ⇥ to move focus |
 | Copy / move selection to other pane | F5 / F6 (or the context menu) |
 | Compare panes (selects differences) | ⌃⌘K |
-| Sync active pane to the other | View ▸ Sync to Other Pane… |
+| Sync panes | ⌃⌘S |
+| Quick Open (folders, servers, commands) | ⌘P |
+| Connect to server | ⌘K |
+| Find in subfolders | ⌘F |
+| Refresh | ⌥⌘R |
 | Cut / copy / paste files | ⌘X / ⌘C / ⌘V |
 | Paste as move | ⌥⌘V |
 | Open / enclosing folder | ⌘↓ or double-click / ⌘↑ |
@@ -38,6 +43,7 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 | New folder | ⇧⌘N |
 | Go to folder | ⇧⌘G |
 | Show hidden files | ⇧⌘. |
+| Color label (red, orange, yellow, green, blue, purple, gray) / none | ⌃1–⌃7 / ⌃0 |
 | Copy POSIX path | ⌥⌘C, or right-click → Copy POSIX Path |
 | List / column view | ⌥⌘1 / ⌥⌘2, or the toolbar switch |
 | Column view: into / out of folder | → / ← |
@@ -60,9 +66,22 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
   the toolbar's Sort button lists the levels highest priority first (drag to reorder, pick direction,
   add or remove levels). Clicking a column header makes that column the top level. "Folders always on top"
   is a separate switch there and in the View menu. Right-click the list header to show or hide columns.
+- **Color labels** — right-click ▸ Color, File ▸ Color or the inspector. These are Finder's own color tags, so both
+  apps show the same; other tags are kept. Settings (⌘,) choose between coloring the whole row, the name only or
+  nothing, and whether folder icons are colored too. Not available for files on servers.
 - **Folder sizes** — View ▸ Calculate Folder Sizes fills and sorts the Size column; Recalculate refreshes.
-- **Compare & sync** — in dual pane, compares the top level of both folders by name, size and date. Sync copies
-  missing or newer items to the other pane and moves the replaced older versions to the Trash.
+- **Servers (SFTP)** — ⌘K or Servers in the sidebar. Uses the system's `ssh`, so keys, the agent, jump hosts and
+  aliases from `~/.ssh/config` work. Passwords can be kept in the keychain. Browse, copy, move, rename and delete like
+  local files; deleting on a server is final. Typing `sftp://user@server/folder` in the path field works too.
+- **Remote editing** — opening a server file downloads it, and every save uploads it again. Pilot asks first if the
+  file was changed on the server in the meantime.
+- **Activity** — the toolbar button lists all copies, moves and uploads with progress; two run at a time.
+  Name conflicts offer Keep Both, Replace, Replace If Older, Skip and Stop. Replaced local files go to the Trash.
+- **Sync** — compares both panes with all subfolders, one way or both ways, and lists every change before doing it.
+- **Sync browsing** — View ▸ Sync Browsing makes both panes follow each other into subfolders.
+- **Archives** — compress as zip, tar.gz or tar.xz; extract those and tar.bz2, 7z and rar.
+- **Removing apps** — trashing an app offers to remove its files in ~/Library as well (can be turned off in Settings).
+- **Compare files** — select two files and choose Compare Files (needs FileMerge from Xcode).
 - **Terminal** — opens your chosen terminal app in the folder, or runs a one-off command and shows its output.
 
 Drag files between panes, onto sidebar entries or breadcrumbs, or out to other apps. Within one volume a
@@ -71,6 +90,7 @@ drop moves, across volumes it copies, like Finder.
 ## Layout
 
 - `Models/` — `BrowserModel` (window: tabs and actions), `TabModel`, `PaneModel` (listing, history, selection, filter), `SidebarStore` and `DropStack`, `AppSettings`
+- `Remote/` — SFTP client, password and host key prompts, connections and sessions, remote editing
 - `Services/` — file operations and clipboard, folder watcher, folder sizes, batch renamer, folder comparer, terminal launcher
 - `Views/` — window, tab bar, sidebar and Drop Stack, list and column views, inspector, tool sheets
 - `Commands/` — menu bar and keyboard shortcuts

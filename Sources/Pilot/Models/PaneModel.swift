@@ -65,6 +65,16 @@ final class PaneModel: Identifiable {
     /// so column views re-read it.
     private(set) var columnListingVersion = 0
 
+    /// Remote folders being fetched right now.
+    private(set) var loadingFolders: Set<URL> = []
+    /// Called with the previous and the new folder after a deliberate change of folder.
+    @ObservationIgnored var onNavigate: ((URL, URL) -> Void)?
+    /// The view that shows the current folder, for giving it keyboard focus.
+    @ObservationIgnored weak var focusView: NSView?
+
+    @ObservationIgnored private var remoteListings: [URL: [FileItem]] = [:]
+    /// Identifies the latest request per folder, so late answers to older ones are ignored.
+    @ObservationIgnored private var requests: [URL: UUID] = [:]
     @ObservationIgnored private var isSortScheduled = false
     @ObservationIgnored private var columnWatchers: [URL: DirectoryWatcher] = [:]
 
@@ -114,6 +124,17 @@ final class PaneModel: Identifiable {
     func listing(of folder: URL) -> [FileItem] {
         if folder == url { return items }
         _ = columnListingVersion
+        if folder.isRemote {
+            guard let listing = remoteListings[folder] else {
+                // This runs while views update, when nothing observable may change.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, remoteListings[folder] == nil, requests[folder] == nil else { return }
+                    fetch(folder)
+                }
+                return []
+            }
+            return arrange(listing)
+        }
         watchColumn(folder)
         if let cached = listingCache[folder] { return cached }
         let listing = arrange((try? readFolder(folder)) ?? [])
@@ -137,15 +158,30 @@ final class PaneModel: Identifiable {
         }
     }
 
+    func isLoading(_ folder: URL) -> Bool { loadingFolders.contains(folder) }
+
+    /// What Quick Look can page through: the selection, or the downloaded copy of a server file.
+    var quickLookItems: [URL] {
+        url.isRemote ? [quickLookURL].compactMap { $0 } : selectedURLs
+    }
+
+    /// Moves keyboard focus to the pane's file list, unless the user is typing somewhere.
+    func takeFocus() {
+        guard let focusView, let window = focusView.window, !(window.firstResponder is NSText) else { return }
+        window.makeFirstResponder(focusView)
+    }
+
     /// Shows another folder. Column view moves within its columns without recording history.
     func navigate(to target: URL, recordHistory: Bool = true) {
         let target = target.normalizedFileURL
         guard target != url else { return }
+        let previous = url
         if recordHistory {
             backStack.append(url)
             forwardStack.removeAll()
         }
         show(target)
+        onNavigate?(previous, target)
     }
 
     func goBack() {
@@ -170,6 +206,11 @@ final class PaneModel: Identifiable {
 
     /// Re-reads the folder from disk.
     func reload() {
+        if url.isRemote {
+            let shown = Set(columnFolders + [previewFolder].compactMap { $0 })
+            for folder in remoteListings.keys where !shown.contains(folder) { remoteListings[folder] = nil }
+            for folder in remoteListings.keys where folder != url { fetch(folder) }
+        }
         load()
     }
 
@@ -224,14 +265,56 @@ final class PaneModel: Identifiable {
         quickLookURL = nil
         filterText = ""
         SidebarStore.shared.recordVisit(target)
-        let rootPath = columnRoot.path == "/" ? "/" : columnRoot.path + "/"
-        if target != columnRoot, !target.path.hasPrefix(rootPath) {
+        if !target.isInside(columnRoot) {
             columnRoot = target
         }
         load()
     }
 
+    /// Shows what is known about the folder right away and brings it up to date in the background.
+    private func loadRemote() {
+        watcher = nil
+        columnWatchers = [:]
+        errorMessage = nil
+        availableCapacity = nil
+        unsortedItems = remoteListings[url] ?? []
+        applySort()
+        fetch(url)
+    }
+
+    private func fetch(_ folder: URL) {
+        let request = UUID()
+        requests[folder] = request
+        loadingFolders.insert(folder)
+        let showHidden = settings.showHidden
+        Task { @MainActor [weak self] in
+            let result: Result<[FileItem], Error>
+            do {
+                result = .success(try await RemoteSessions.shared.items(in: folder, showHidden: showHidden))
+            } catch {
+                result = .failure(error)
+            }
+            self?.finish(request, for: folder, with: result)
+        }
+    }
+
+    private func finish(_ request: UUID, for folder: URL, with result: Result<[FileItem], Error>) {
+        guard requests[folder] == request else { return }
+        requests[folder] = nil
+        loadingFolders.remove(folder)
+        remoteListings[folder] = (try? result.get()) ?? []
+        guard folder == url else {
+            columnListingVersion += 1
+            return
+        }
+        unsortedItems = remoteListings[folder] ?? []
+        if case .failure(let error) = result { errorMessage = error.localizedDescription }
+        applySort()
+        selection.formIntersection(items.map(\.id))
+    }
+
     private func load() {
+        if url.isRemote { return loadRemote() }
         do {
             unsortedItems = try readFolder(url)
             errorMessage = nil

@@ -4,6 +4,8 @@ import SwiftUI
 struct SidebarView: View {
     let browser: BrowserModel
     private let store = SidebarStore.shared
+    private let connections = ConnectionStore.shared
+    private let sessions = RemoteSessions.shared
     @State private var volumes: [URL] = SidebarView.mountedVolumes()
     @State private var showsRecents = true
 
@@ -33,6 +35,20 @@ struct SidebarView: View {
                 .onMove { store.moveFavorites(from: $0, to: $1) }
             }
 
+            Section("Servers") {
+                ForEach(connections.connections) { connection in
+                    serverRow(connection)
+                }
+                .onMove { connections.move(from: $0, to: $1) }
+                Button { browser.sheet = .connect(nil) } label: {
+                    Label("Connect…", systemImage: "plus")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             Section(isExpanded: $showsRecents) {
                 ForEach(store.recents.prefix(8), id: \.self) { url in
                     row(url, symbol: "clock")
@@ -59,6 +75,32 @@ struct SidebarView: View {
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
             volumes = Self.mountedVolumes()
+        }
+    }
+
+    private func serverRow(_ connection: RemoteConnection) -> some View {
+        let status = sessions.status[connection.key]
+        return Button { browser.openConnection(connection) } label: {
+            HStack {
+                Label(connection.title, systemImage: "server.rack")
+                Spacer()
+                if status == .connecting { ProgressView().controlSize(.mini) }
+                if status == .connected {
+                    Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Connected")
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("sftp://\(connection.key)")
+        .contextMenu {
+            Button("Open in New Tab") { browser.newTab(); browser.openConnection(connection) }
+            Button("Open in Terminal") { browser.openInTerminal(connection.url(path: "/")) }
+            Button("Disconnect") { browser.disconnect(connection) }.disabled(status == nil)
+            Divider()
+            Button("Edit…") { browser.sheet = .connect(connection) }
+            Button("Forget Password") { RemoteKeychain.removeSecret(for: connection.key) }
+            Button("Remove from Sidebar") { connections.remove(connection) }
         }
     }
 

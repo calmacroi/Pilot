@@ -287,6 +287,11 @@ struct SettingsView: View {
             Toggle("Show hidden files", isOn: $settings.showHidden)
             Toggle("Keep folders on top", isOn: $settings.foldersOnTop)
             Toggle("Calculate folder sizes", isOn: $settings.calculateFolderSizes)
+            Picker("Show colors on:", selection: $settings.labelStyle) {
+                ForEach(LabelStyle.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Color the icons of labeled folders", isOn: $settings.tintsFolderIcons)
+            Toggle("Find leftover files when deleting an app", isOn: $settings.findsAppLeftovers)
         }
         .padding(20)
         .frame(width: 400)

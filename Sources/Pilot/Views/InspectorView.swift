@@ -11,12 +11,75 @@ struct InspectorView: View {
         Group {
             if urls.count > 1 {
                 MultipleSelectionInfo(items: pane.selectedItems)
+            } else if pane.url.isRemote {
+                RemoteInspector(url: urls.first ?? pane.url, browser: browser)
             } else {
                 ItemInspector(url: urls.first ?? pane.url, browser: browser)
                     .id(urls.first ?? pane.url)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Details of a server item as far as the folder listing contains them.
+private struct RemoteInspector: View {
+    let url: URL
+    let browser: BrowserModel
+
+    var body: some View {
+        let item = RemoteItemCache.shared[url]
+        VStack(alignment: .leading, spacing: 14) {
+            Image(nsImage: IconCache.icon(for: url))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: 96)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(url.displayName).font(.headline).textSelection(.enabled)
+                Text(item?.kind ?? "Folder").foregroundStyle(.secondary)
+            }
+            if let item {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+                    GridRow { Text("Size").foregroundStyle(.secondary); Text(FileColumn.size.text(for: item)) }
+                    GridRow { Text("Modified").foregroundStyle(.secondary); Text(FileColumn.dateModified.text(for: item)) }
+                    if let mode = item.permissions {
+                        GridRow { Text("Mode").foregroundStyle(.secondary); Text(String(mode & 0o7777, radix: 8)).monospaced() }
+                    }
+                }
+                .font(.callout)
+            }
+            Text(url.typedPath)
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+            Button("Copy POSIX Path") { browser.copyPaths([url]) }.controlSize(.small)
+        }
+        .padding(14)
+    }
+}
+
+/// Row of color swatches; the first one removes the color.
+private struct LabelPicker: View {
+    let selected: FileLabel?
+    let onPick: (FileLabel?) -> Void
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Button { onPick(nil) } label: { Image(systemName: "xmark.circle").frame(width: 16, height: 16) }
+                .help("None")
+                .accessibilityLabel("No color")
+            ForEach(FileLabel.allCases) { label in
+                Button { onPick(label) } label: {
+                    Circle().fill(Color(nsColor: label.color))
+                        .frame(width: 14, height: 14)
+                        .padding(2)
+                        .overlay { if label == selected { Circle().strokeBorder(.primary, lineWidth: 1.5) } }
+                }
+                .help(label.title)
+                .accessibilityLabel(label.title)
+                .accessibilityAddTraits(label == selected ? .isSelected : [])
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -27,6 +90,7 @@ private struct ItemInspector: View {
     @State private var thumbnail: NSImage?
     @State private var folderSize: Int64?
     @State private var info = ItemInfo()
+    @State private var label: FileLabel?
 
     var body: some View {
         ScrollView {
@@ -47,6 +111,10 @@ private struct ItemInspector: View {
                     row("Created", info.created.map(Self.format) ?? "--")
                     row("Modified", info.modified.map(Self.format) ?? "--")
                     if let opened = info.lastOpened { row("Opened", Self.format(opened)) }
+                }
+
+                section("Color") {
+                    LabelPicker(selected: label) { browser.setLabel($0, on: [url]) }
                 }
 
                 section("Where") {
@@ -72,6 +140,9 @@ private struct ItemInspector: View {
             }
             .padding(14)
         }
+        .onAppear { label = FileLabelStore.label(of: url) }
+        .onReceive(NotificationCenter.default.publisher(for: .pilotLabelsChanged)) { _ in label = FileLabelStore.label(of: url) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in label = FileLabelStore.label(of: url) }
         .task(id: url) {
             info = ItemInfo(url: url)
             if info.isFolder {

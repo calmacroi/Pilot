@@ -1,25 +1,4 @@
-import Observation
 import SwiftUI
-
-/// Which list columns are shown, their order and widths; shared by all panes and remembered.
-@Observable
-final class TableLayoutStore {
-    static let shared = TableLayoutStore()
-    private static let key = "tableColumnCustomization"
-
-    var customization: TableColumnCustomization<FileItem> {
-        didSet {
-            if let data = try? JSONEncoder().encode(customization) {
-                UserDefaults.standard.set(data, forKey: Self.key)
-            }
-        }
-    }
-
-    init() {
-        customization = UserDefaults.standard.data(forKey: Self.key)
-            .flatMap { try? JSONDecoder().decode(TableColumnCustomization<FileItem>.self, from: $0) } ?? .init()
-    }
-}
 
 /// Toolbar button that opens the multi-level sort editor for the active pane.
 struct SortButton: View {

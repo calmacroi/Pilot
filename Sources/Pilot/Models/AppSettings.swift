@@ -45,7 +45,25 @@ final class AppSettings {
         }
     }
 
+    /// Offer to remove an app's support files when the app is moved to the Trash.
+    var findsAppLeftovers: Bool {
+        didSet { UserDefaults.standard.set(findsAppLeftovers, forKey: Keys.findsAppLeftovers) }
+    }
+
+    /// Where file listings show color labels.
+    var labelStyle: LabelStyle {
+        didSet { UserDefaults.standard.set(labelStyle.rawValue, forKey: Keys.labelStyle) }
+    }
+
+    /// Color the icons of labeled folders.
+    var tintsFolderIcons: Bool {
+        didSet { UserDefaults.standard.set(tintsFolderIcons, forKey: Keys.tintsFolderIcons) }
+    }
+
     private enum Keys {
+        static let labelStyle = "labelStyle"
+        static let tintsFolderIcons = "tintsFolderIcons"
+        static let findsAppLeftovers = "findsAppLeftovers"
         static let defaultSortCriteria = "defaultSortCriteria"
         static let showHidden = "showHidden"
         static let foldersOnTop = "foldersOnTop"
@@ -56,6 +74,9 @@ final class AppSettings {
     }
 
     init(defaults: UserDefaults = .standard) {
+        labelStyle = defaults.string(forKey: Keys.labelStyle).flatMap(LabelStyle.init(rawValue:)) ?? .row
+        tintsFolderIcons = defaults.object(forKey: Keys.tintsFolderIcons) as? Bool ?? true
+        findsAppLeftovers = defaults.object(forKey: Keys.findsAppLeftovers) as? Bool ?? true
         calculateFolderSizes = defaults.bool(forKey: Keys.calculateFolderSizes)
         showInspector = defaults.bool(forKey: Keys.showInspector)
         terminalBundleID = defaults.string(forKey: Keys.terminalBundleID) ?? "com.apple.Terminal"

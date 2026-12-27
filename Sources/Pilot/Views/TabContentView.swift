@@ -4,23 +4,20 @@ import SwiftUI
 struct TabContentView: View {
     let tab: TabModel
     let browser: BrowserModel
-    @FocusState private var focusedSide: PaneSide?
 
     var body: some View {
         Group {
             if tab.isDualPane, let right = tab.right {
                 HSplitView {
-                    PaneView(pane: tab.left, side: .left, tab: tab, browser: browser, focus: $focusedSide)
-                    PaneView(pane: right, side: .right, tab: tab, browser: browser, focus: $focusedSide)
+                    PaneView(pane: tab.left, side: .left, tab: tab, browser: browser)
+                    PaneView(pane: right, side: .right, tab: tab, browser: browser)
                 }
             } else {
-                PaneView(pane: tab.left, side: .left, tab: tab, browser: browser, focus: $focusedSide)
+                PaneView(pane: tab.left, side: .left, tab: tab, browser: browser)
             }
         }
-        .onChange(of: focusedSide) { _, side in
-            if let side { tab.activeSide = side }
-        }
-        .onAppear { focusedSide = tab.activeSide }
+        .onChange(of: tab.activeSide) { tab.activePane.takeFocus() }
+        .onAppear { DispatchQueue.main.async { tab.activePane.takeFocus() } }
     }
 }
 
@@ -29,7 +26,6 @@ struct PaneView: View {
     let side: PaneSide
     let tab: TabModel
     let browser: BrowserModel
-    var focus: FocusState<PaneSide?>.Binding
     @Environment(AppSettings.self) private var settings
 
     private var isActive: Bool { !tab.isDualPane || tab.activeSide == side }
@@ -38,15 +34,16 @@ struct PaneView: View {
         VStack(spacing: 0) {
             if tab.isDualPane {
                 PaneHeader(pane: pane, isActive: isActive)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tab.activeSide = side }
                 Divider()
             }
             Group {
                 switch pane.viewMode {
                 case .list:
                     FileTable(pane: pane, tab: tab, browser: browser)
-                        .focused(focus, equals: side)
                 case .columns:
-                    ColumnBrowser(pane: pane, tab: tab, browser: browser) { tab.activeSide = side }
+                    ColumnBrowser(pane: pane, tab: tab, browser: browser)
                 }
             }
             .overlay {
@@ -58,8 +55,7 @@ struct PaneView: View {
             PathBar(pane: pane, browser: browser)
         }
         .frame(minWidth: 280)
-        .simultaneousGesture(TapGesture().onEnded { tab.activeSide = side })
-        .quickLookPreview($pane.quickLookURL, in: pane.selectedURLs)
+        .quickLookPreview($pane.quickLookURL, in: pane.quickLookItems)
         .onChange(of: settings.showHidden) { pane.reload() }
         .onChange(of: settings.foldersOnTop) { pane.applySort() }
         .onChange(of: settings.calculateFolderSizes) { pane.reload() }

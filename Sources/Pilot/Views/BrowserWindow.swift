@@ -36,15 +36,6 @@ struct BrowserWindow: View {
         } message: {
             Text(browser.infoMessage?.message ?? "")
         }
-        .confirmationDialog(
-            "Copy \(browser.pendingSync?.urls.count ?? 0) items to “\(browser.pendingSync?.destinationTitle ?? "")”?",
-            isPresented: Binding(get: { browser.pendingSync != nil }, set: { if !$0 { browser.pendingSync = nil } })
-        ) {
-            Button("Sync") { browser.performSync() }
-            Button("Cancel", role: .cancel) { browser.pendingSync = nil }
-        } message: {
-            Text("Items missing or older on the other side are copied. Older versions there are moved to the Trash.")
-        }
         .alert(
             "The operation couldn't be completed",
             isPresented: Binding(
@@ -82,6 +73,16 @@ struct BrowserWindow: View {
                 SelectMatchingSheet(pane: pane)
             case .runCommand(let folder):
                 RunCommandSheet(folder: folder, browser: browser)
+            case .connect(let connection):
+                ConnectSheet(browser: browser, existing: connection)
+            case .sync(let left, let right):
+                SyncSheet(left: left, right: right)
+            case .search(let folder):
+                SearchSheet(folder: folder, browser: browser)
+            case .quickOpen:
+                QuickOpenSheet(browser: browser)
+            case .leftovers(let app, let leftovers):
+                LeftoversSheet(app: app, leftovers: leftovers, browser: browser)
             }
         }
     }
@@ -117,6 +118,11 @@ struct BrowserToolbar: ToolbarContent {
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
+            ActivityButton()
+
+            Button { browser.sheet = .connect(nil) } label: { Label("Connect", systemImage: "network") }
+                .help("Connect to Server (⌘K)")
+
             SortButton(pane: pane)
 
             Button { browser.createFolder(in: pane) } label: {
@@ -156,7 +162,7 @@ struct GoToFolderSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Go to Folder").font(.headline)
-            TextField("Path, e.g. ~/Library", text: $path)
+            TextField("Path or address, e.g. ~/Library or sftp://user@server/folder", text: $path)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 420)
                 .onSubmit(go)
@@ -172,7 +178,7 @@ struct GoToFolderSheet: View {
             }
         }
         .padding(20)
-        .onAppear { path = browser.activePane.url.path }
+        .onAppear { path = browser.activePane.url.typedPath }
     }
 
     private func go() {

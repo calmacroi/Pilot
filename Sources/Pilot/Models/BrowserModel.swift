@@ -15,14 +15,17 @@ final class BrowserModel {
     var sheet: Sheet?
     /// Informational alert, e.g. a folder comparison summary.
     var infoMessage: (title: String, message: String)?
-    /// Sync waiting for the user's confirmation.
-    var pendingSync: SyncRequest?
 
     enum Sheet: Identifiable {
         case goToFolder
         case batchRename(urls: [URL], pane: PaneModel)
         case selectMatching(PaneModel)
         case runCommand(URL)
+        case connect(RemoteConnection?)
+        case sync(left: URL, right: URL)
+        case search(URL)
+        case quickOpen
+        case leftovers(app: String, [AppLeftover])
 
         var id: String {
             switch self {
@@ -30,14 +33,13 @@ final class BrowserModel {
             case .batchRename: "batchRename"
             case .selectMatching: "selectMatching"
             case .runCommand: "runCommand"
+            case .connect: "connect"
+            case .sync: "sync"
+            case .search: "search"
+            case .quickOpen: "quickOpen"
+            case .leftovers: "leftovers"
             }
         }
-    }
-
-    struct SyncRequest {
-        let urls: [URL]
-        let destination: URL
-        let destinationTitle: String
     }
 
     struct RenameRequest {
@@ -50,6 +52,15 @@ final class BrowserModel {
         let tab = TabModel(url: url)
         tabs = [tab]
         selectedTabID = tab.id
+        NotificationCenter.default.addObserver(forName: .pilotFilesChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadAllPanes() }
+        }
+        // Watching a folder doesn't reveal new colors of its items, e.g. ones set in Finder.
+        for name in [Notification.Name.pilotLabelsChanged, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reloadLocalPanes() }
+            }
+        }
     }
 
     var selectedTab: TabModel {
@@ -113,13 +124,45 @@ final class BrowserModel {
             return
         }
         folders.forEach { newTab(at: $0.url) }
-        targets.filter { !$0.isBrowsable }.forEach { NSWorkspace.shared.open($0.url) }
+        for file in targets where !file.isBrowsable {
+            if file.url.isRemote { edit(file.url) } else { NSWorkspace.shared.open(file.url) }
+        }
     }
 
-    /// Shows a typed POSIX path (`~` allowed) in the pane; a file path shows its folder with the
-    /// file selected. Returns an error message when the path doesn't exist.
+    /// Opens a server file in its default app; saving there uploads it again.
+    private func edit(_ url: URL) {
+        TransferQueue.shared.add("Open “\(url.lastPathComponent)”", symbol: "arrow.down.circle", completion: report) { counters in
+            try await RemoteEditor.shared.edit(url, progress: counters)
+            return true
+        }
+    }
+
+    /// Reacts to a key pressed in a file list. Returns false for keys the list should handle itself.
+    func handle(_ key: FileListView.Key, in pane: PaneModel) -> Bool {
+        switch key {
+        case .space:
+            toggleQuickLook(in: pane)
+        case .enter:
+            guard !pane.selection.isEmpty else { return false }
+            beginBatchRename(in: pane)
+        case .tab:
+            guard selectedTab.isDualPane else { return false }
+            selectedTab.activeSide = selectedTab.activeSide == .left ? .right : .left
+        case .left, .right:
+            return false
+        }
+        return true
+    }
+
+    /// Shows a typed POSIX path (`~` allowed) or `sftp://` address in the pane; a file path shows its
+    /// folder with the file selected. Returns an error message when the path doesn't exist.
     func goTo(path: String, in pane: PaneModel) -> String? {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("sftp:") {
+            guard let url = URL(typedAddress: trimmed) else { return "“\(trimmed)” isn't a server address." }
+            pane.navigate(to: url)
+            return nil
+        }
         let expanded = (trimmed as NSString).expandingTildeInPath
         var isDirectory: ObjCBool = false
         guard !trimmed.isEmpty, FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory) else {
@@ -136,11 +179,19 @@ final class BrowserModel {
     }
 
     func toggleQuickLook(in pane: PaneModel) {
-        pane.quickLookURL = pane.quickLookURL == nil ? pane.selectedURLs.first : nil
+        guard pane.quickLookURL == nil else { return pane.quickLookURL = nil }
+        guard let item = pane.selectedItems.first else { return }
+        guard item.url.isRemote else { return pane.quickLookURL = item.url }
+        guard !item.isDirectory else { return }
+        TransferQueue.shared.add("Preview “\(item.name)”", symbol: "eye", completion: report) { [weak pane] counters in
+            let copy = try await RemoteEditor.shared.download(item.url, progress: counters)
+            if pane?.selection == [item.id] { pane?.quickLookURL = copy }
+            return true
+        }
     }
 
     func revealInFinder(_ urls: [URL]) {
-        NSWorkspace.shared.activateFileViewerSelecting(urls)
+        NSWorkspace.shared.activateFileViewerSelecting(urls.filter(\.isFileURL))
     }
 
     func copyPaths(_ urls: [URL]) {
@@ -182,20 +233,115 @@ final class BrowserModel {
     // MARK: File operations
 
     func copy(_ urls: [URL], to folder: URL) {
-        runInBackground { try FileOperations.copy(urls, to: folder) }
+        TransferQueue.shared.transfer(urls, into: folder, move: false, completion: report)
     }
 
     func move(_ urls: [URL], to folder: URL) {
-        runInBackground { try FileOperations.move(urls, to: folder) }
+        TransferQueue.shared.transfer(urls, into: folder, move: true, completion: report)
     }
 
     func duplicate(_ urls: [URL]) {
-        runInBackground { try FileOperations.duplicate(urls) }
+        for (folder, items) in Dictionary(grouping: urls, by: { $0.deletingLastPathComponent().normalizedFileURL }) {
+            copy(items, to: folder)
+        }
     }
 
+    /// Moves items to the Trash. Server files are deleted for good after asking.
     func trash(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        runInBackground { try FileOperations.trash(urls) }
+        guard let first = urls.first else { return }
+        let what = urls.count == 1 ? "“\(first.lastPathComponent)”" : "\(urls.count) items"
+        if first.isRemote {
+            let alert = NSAlert()
+            alert.alertStyle = .critical
+            alert.messageText = "Delete \(what) from “\(first.host(percentEncoded: false) ?? "the server")”?"
+            alert.informativeText = "Servers have no Trash, so this can't be undone. Folders are deleted with everything in them."
+            alert.addButton(withTitle: "Cancel")
+            let delete = alert.addButton(withTitle: "Delete")
+            delete.hasDestructiveAction = true
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        let apps = AppSettings.shared.findsAppLeftovers ? urls.filter { $0.isFileURL && $0.pathExtension == "app" } : []
+        let leftovers = apps.count == 1 ? AppUninstaller.leftovers(of: apps[0]) : []
+        TransferQueue.shared.add("\(first.isRemote ? "Delete" : "Trash") \(what)", symbol: "trash") { [weak self] state in
+            self?.report(state)
+            if state == .finished, !leftovers.isEmpty {
+                self?.sheet = .leftovers(app: apps[0].deletingPathExtension().lastPathComponent, leftovers)
+            }
+        } work: { counters in
+            counters.update { $0.totalFiles = urls.count }
+            for url in urls {
+                counters.update { $0.current = url.lastPathComponent }
+                try await FileAccess.remove(url)
+                counters.update { $0.files += 1 }
+            }
+            return true
+        }
+    }
+
+    func compress(_ urls: [URL], format: ArchiveTool.Format) {
+        guard let first = urls.first else { return }
+        let what = urls.count == 1 ? "“\(first.lastPathComponent)”" : "\(urls.count) items"
+        TransferQueue.shared.add("Compress \(what)", symbol: "archivebox", completion: report) { _ in
+            _ = try await ArchiveTool.compress(urls, format: format)
+            return true
+        }
+    }
+
+    func extract(_ archives: [URL]) {
+        for archive in archives {
+            TransferQueue.shared.add("Extract “\(archive.lastPathComponent)”", symbol: "archivebox", completion: report) { _ in
+                _ = try await ArchiveTool.extract(archive)
+                return true
+            }
+        }
+    }
+
+    /// Shows the differences between two files in FileMerge.
+    func compareFiles(_ first: URL, _ second: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/opendiff")
+        process.arguments = [first.path, second.path]
+        process.terminationHandler = { [weak self] finished in
+            guard finished.terminationStatus != 0 else { return }
+            Task { @MainActor in self?.errorMessage = "Comparing files needs FileMerge, which comes with Xcode." }
+        }
+        do { try process.run() } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Shows an error if a task failed.
+    private func report(_ state: TransferJob.State) {
+        if case .failed(let message) = state { errorMessage = message }
+    }
+
+    // MARK: Servers
+
+    /// Connects to a server and shows its start folder in the active pane.
+    func connect(_ connection: RemoteConnection) async throws {
+        let pane = activePane
+        let client = try await RemoteSessions.shared.connect(connection)
+        let start = connection.initialPath.trimmingCharacters(in: .whitespaces)
+        let relative = start.hasPrefix("~/") ? String(start.dropFirst(2)) : start == "~" ? "" : start
+        pane.navigate(to: connection.url(path: try await client.realPath(relative.isEmpty ? "." : relative)))
+    }
+
+    /// Closes a server connection; panes showing the server return to the home folder.
+    func disconnect(_ connection: RemoteConnection) {
+        for pane in tabs.flatMap({ [$0.left, $0.right].compactMap { $0 } }) where pane.url.isRemote && pane.url.remoteKey == connection.key {
+            pane.navigate(to: FileManager.default.homeDirectoryForCurrentUser)
+        }
+        RemoteSessions.shared.disconnect(connection.key)
+    }
+
+    /// Like `connect`, but reports problems in an alert.
+    func openConnection(_ connection: RemoteConnection) {
+        Task {
+            do {
+                try await connect(connection)
+            } catch is CancellationError {
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     /// Copies or moves the pane's selection to the opposite pane in dual-pane mode.
@@ -207,23 +353,37 @@ final class BrowserModel {
         shouldMove ? move(urls, to: target.url) : copy(urls, to: target.url)
     }
 
-    /// Handles items dropped onto a pane: moves within a volume, copies across volumes, like Finder.
-    func drop(_ urls: [URL], into folder: URL) -> Bool {
-        let incoming = urls.map(\.resolvedFileURL).filter { $0.deletingLastPathComponent().normalizedFileURL != folder }
+    /// Handles items dropped onto a folder: moves within a disk or server, copies otherwise, like
+    /// Finder. `copy` forces copying.
+    @discardableResult
+    func drop(_ urls: [URL], into folder: URL, copy forcesCopy: Bool = false) -> Bool {
+        let folder = folder.normalizedFileURL
+        let sources = urls.map { $0.resolvedFileURL.normalizedFileURL }.filter { $0.isFileURL || $0.isRemote }
+        if forcesCopy || !DragPasteboard.movesByDefault(sources, to: folder) {
+            guard !sources.isEmpty else { return false }
+            copy(sources, to: folder)
+            return true
+        }
+        let incoming = sources.filter { $0.deletingLastPathComponent().normalizedFileURL != folder }
         guard !incoming.isEmpty else { return false }
-        let sameVolume = incoming.allSatisfy { volumeID(of: $0) == volumeID(of: folder) }
-        sameVolume ? move(incoming, to: folder) : copy(incoming, to: folder)
+        move(incoming, to: folder)
         return true
     }
 
     func createFolder(in pane: PaneModel) {
-        do {
-            let url = try FileOperations.createFolder(in: pane.url)
-            pane.reload()
-            pane.selection = [url]
-            rename = RenameRequest(url: url, pane: pane, newName: url.lastPathComponent)
-        } catch {
-            errorMessage = error.localizedDescription
+        let folder = pane.url
+        Task {
+            do {
+                let url = try await FileAccess.freeURL(for: "untitled folder", in: folder)
+                try await FileAccess.makeDirectory(url)
+                guard pane.url == folder else { return }
+                pane.reload()
+                let created = url.normalizedFileURL
+                pane.selection = [created]
+                rename = RenameRequest(url: created, pane: pane, newName: created.lastPathComponent)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -232,6 +392,8 @@ final class BrowserModel {
         let urls = pane.selectedURLs
         if urls.count == 1 {
             beginRename(in: pane)
+        } else if urls.contains(where: \.isRemote) {
+            infoMessage = ("Rename One at a Time", "Several items can't be renamed at once on a server.")
         } else if !urls.isEmpty {
             sheet = .batchRename(urls: urls, pane: pane)
         }
@@ -240,6 +402,16 @@ final class BrowserModel {
     // MARK: Path Finder tools
 
     func openInTerminal(_ folder: URL) {
+        if let login = RemoteConnection(url: folder) {
+            // The ssh:// handler opens a session in the user's terminal.
+            var components = URLComponents()
+            components.scheme = "ssh"
+            components.host = login.host
+            components.user = login.user.isEmpty ? nil : login.user
+            components.port = login.port
+            if let url = components.url { NSWorkspace.shared.open(url) }
+            return
+        }
         TerminalLauncher.open(folder, bundleID: AppSettings.shared.terminalBundleID)
     }
 
@@ -284,26 +456,14 @@ final class BrowserModel {
         infoMessage = ("“\(tab.left.title)” ↔ “\(right.title)”", result.summary)
     }
 
-    /// Prepares copying everything missing or newer from the active pane to the other pane.
+    /// Opens the sync window for the folders in the two panes.
     func prepareSync() {
         let tab = selectedTab
-        guard let other = tab.pane(oppositeTo: tab.activePane) else {
+        guard tab.isDualPane, let right = tab.right else {
             infoMessage = ("Sync Folders", "Turn on dual pane (⌘U) to sync two folders.")
             return
         }
-        let source = tab.activePane
-        let result = FolderComparer.compare(left: source.items, right: other.items)
-        guard !result.leftToRight.isEmpty else {
-            infoMessage = ("Already in Sync", "“\(other.title)” already has everything from “\(source.title)”.")
-            return
-        }
-        pendingSync = SyncRequest(urls: result.leftToRight, destination: other.url, destinationTitle: other.title)
-    }
-
-    func performSync() {
-        guard let request = pendingSync else { return }
-        pendingSync = nil
-        runInBackground { try FileOperations.copyReplacing(request.urls, to: request.destination) }
+        sheet = .sync(left: tab.left.url, right: right.url)
     }
 
     func recalculateFolderSizes() {
@@ -313,9 +473,29 @@ final class BrowserModel {
 
     /// Re-reads every pane, so the result of a copy or move shows at once in any folder.
     func reloadAllPanes() {
-        for tab in tabs {
-            tab.left.reload()
-            tab.right?.reload()
+        for pane in tabs.flatMap({ [$0.left, $0.right].compactMap { $0 } }) {
+            // An unreachable server would ask for the password again; the user can refresh by hand.
+            if pane.url.isRemote, pane.errorMessage != nil { continue }
+            pane.reload()
+        }
+    }
+
+    private func reloadLocalPanes() {
+        for pane in tabs.flatMap({ [$0.left, $0.right].compactMap { $0 } }) where !pane.url.isRemote { pane.reload() }
+    }
+
+    /// Colors the items, or removes the color if they all have it already. Items on servers are left out.
+    func setLabel(_ label: FileLabel?, on urls: [URL]) {
+        let urls = urls.filter(\.isFileURL)
+        guard !urls.isEmpty else { return }
+        let removes = label == nil || urls.allSatisfy { FileLabelStore.label(of: $0) == label }
+        var failures: [String] = []
+        for url in urls {
+            do { try FileLabelStore.set(removes ? nil : label, on: url) } catch { failures.append(error.localizedDescription) }
+        }
+        NotificationCenter.default.post(name: .pilotLabelsChanged, object: nil)
+        if let first = failures.first {
+            errorMessage = failures.count == 1 ? first : "\(first)\n\(failures.count - 1) more couldn't be changed either."
         }
     }
 
@@ -328,31 +508,14 @@ final class BrowserModel {
     func commitRename() {
         guard let request = rename else { return }
         rename = nil
-        do {
-            let newURL = try FileOperations.rename(request.url, to: request.newName)
-            request.pane.reload()
-            request.pane.selection = [newURL]
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                let newURL = try await FileAccess.rename(request.url, to: request.newName)
+                request.pane.reload()
+                request.pane.selection = [newURL]
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
-    }
-
-    private func runInBackground(_ operation: @escaping @Sendable () throws -> Void) {
-        Task { [weak self] in
-            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
-                do {
-                    try operation()
-                    return nil
-                } catch {
-                    return error.localizedDescription
-                }
-            }.value
-            if let failure { self?.errorMessage = failure }
-            self?.reloadAllPanes()
-        }
-    }
-
-    private func volumeID(of url: URL) -> NSObject? {
-        (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
     }
 }

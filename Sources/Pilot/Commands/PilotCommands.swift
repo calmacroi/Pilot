@@ -17,6 +17,15 @@ struct PilotCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(browser == nil)
             Divider()
+            Button("Quick Open…") { browser?.sheet = .quickOpen }
+                .keyboardShortcut("p")
+                .disabled(browser == nil)
+            Button("Connect to Server…") { browser?.sheet = .connect(nil) }
+                .keyboardShortcut("k")
+                .disabled(browser == nil)
+            Button("Find in Subfolders…") { withPane { browser, pane in browser.sheet = .search(browser.targetFolder(for: pane)) } }
+                .keyboardShortcut("f")
+            Divider()
             Button("Open") { withPane { browser, pane in browser.open(pane.selection, in: pane) } }
                 .keyboardShortcut(.downArrow)
             Button("Quick Look") { withPane { browser, pane in browser.toggleQuickLook(in: pane) } }
@@ -39,9 +48,32 @@ struct PilotCommands: Commands {
             Button("Add to Drop Stack") { withPane { browser, pane in browser.addToDropStack(pane.selectedURLs) } }
                 .keyboardShortcut("d", modifiers: [.command, .control])
             Divider()
+            Menu("Color") {
+                Button("None") { setLabel(nil) }
+                    .keyboardShortcut("0", modifiers: .control)
+                ForEach(Array(FileLabel.allCases.enumerated()), id: \.element) { index, label in
+                    Button { setLabel(label) } label: {
+                        Label { Text(label.title) } icon: { Image(nsImage: label.swatch) }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .control)
+                }
+            }
+            .disabled(browser == nil)
+            Menu("Compress") {
+                ForEach(ArchiveTool.Format.allCases) { format in
+                    Button("as \(format.title)") { withLocalSelection { $0.compress($1, format: format) } }
+                }
+            }
+            Button("Extract") { withLocalSelection { $0.extract($1.filter(ArchiveTool.isArchive)) } }
+            Divider()
             Button("Open in Terminal") { withPane { browser, pane in browser.openInTerminal(browser.targetFolder(for: pane)) } }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("Run Command…") { withPane { browser, pane in browser.sheet = .runCommand(browser.targetFolder(for: pane)) } }
+            Button("Run Command…") {
+                withPane { browser, pane in
+                    let folder = browser.targetFolder(for: pane)
+                    if folder.isFileURL { browser.sheet = .runCommand(folder) } else { browser.openInTerminal(folder) }
+                }
+            }
                 .keyboardShortcut("r", modifiers: [.command, .control])
             Divider()
             Button("Close Tab") {
@@ -124,7 +156,16 @@ struct PilotCommands: Commands {
             Divider()
             Button("Compare Panes") { browser?.comparePanes() }
                 .keyboardShortcut("k", modifiers: [.command, .control])
-            Button("Sync to Other Pane…") { browser?.prepareSync() }
+            Button("Sync Panes…") { browser?.prepareSync() }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+            Toggle("Sync Browsing", isOn: Binding(
+                get: { browser?.selectedTab.syncsBrowsing ?? false },
+                set: { browser?.selectedTab.syncsBrowsing = $0 }
+            ))
+            .disabled(browser == nil)
+            Divider()
+            Button("Refresh") { browser?.activePane.reload() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
             Divider()
         }
 
@@ -196,6 +237,18 @@ struct PilotCommands: Commands {
     private func withPane(_ action: (BrowserModel, PaneModel) -> Void) {
         guard let browser else { return }
         action(browser, browser.activePane)
+    }
+
+    private func setLabel(_ label: FileLabel?) {
+        withPane { browser, pane in browser.setLabel(label, on: pane.selectedURLs) }
+    }
+
+    /// Archives can only be made from and unpacked to files on disk.
+    private func withLocalSelection(_ action: (BrowserModel, [URL]) -> Void) {
+        withPane { browser, pane in
+            let urls = pane.selectedURLs.filter(\.isFileURL)
+            if !urls.isEmpty { action(browser, urls) }
+        }
     }
 
     /// Text fields (rename, go to folder) keep their standard editing shortcuts.

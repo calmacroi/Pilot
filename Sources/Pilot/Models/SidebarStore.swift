@@ -40,7 +40,7 @@ final class SidebarStore {
 
     func addFavorite(_ url: URL) {
         let url = url.normalizedFileURL
-        guard !favorites.contains(url) else { return }
+        guard url.isFileURL, !favorites.contains(url) else { return }
         favorites.append(url)
     }
 
@@ -54,6 +54,7 @@ final class SidebarStore {
 
     /// Records a visit; the folder moves to the top of the recents.
     func recordVisit(_ url: URL) {
+        guard url.isFileURL else { return }
         var updated = recents.filter { $0 != url }
         updated.insert(url, at: 0)
         recents = Array(updated.prefix(Self.maxRecents))

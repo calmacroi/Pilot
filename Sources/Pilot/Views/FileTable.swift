@@ -1,109 +1,30 @@
 import SwiftUI
 
+/// The pane's folder as a sortable list with columns.
 struct FileTable: View {
-    @Bindable var pane: PaneModel
+    let pane: PaneModel
     let tab: TabModel
     let browser: BrowserModel
 
-    @State private var layout = TableLayoutStore.shared
-
     var body: some View {
-        Table(of: FileItem.self, selection: $pane.selection, sortOrder: $pane.sortOrder, columnCustomization: $layout.customization) {
-            TableColumn("Name", value: \.name) { item in
-                HStack(spacing: 6) {
-                    Image(nsImage: IconCache.icon(for: item.url))
-                        .resizable()
-                        .frame(width: 16, height: 16)
-                    Text(item.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .opacity(item.isHidden ? 0.55 : 1)
-            }
-            .width(min: 180, ideal: 320)
-            .customizationID("name")
-            .disabledCustomizationBehavior(.visibility)
-
-            TableColumn("Date Added", value: \.added) { item in
-                dateText(item.added)
-            }
-            .width(min: 120, ideal: 150)
-            .customizationID("dateAdded")
-            .defaultVisibility(.hidden)
-
-            TableColumn("Date Modified", value: \.modified) { item in
-                dateText(item.modified)
-            }
-            .width(min: 120, ideal: 150)
-            .customizationID("dateModified")
-
-            TableColumn("Date Created", value: \.created) { item in
-                dateText(item.created)
-            }
-            .width(min: 120, ideal: 150)
-            .customizationID("dateCreated")
-            .defaultVisibility(.hidden)
-
-            TableColumn("Size", value: \.sortSize) { item in
-                Text(sizeText(for: item))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            .width(min: 60, ideal: 80)
-            .customizationID("size")
-
-            TableColumn("Kind", value: \.kind) { item in
-                Text(item.kind).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .width(min: 80, ideal: 130)
-            .customizationID("kind")
-
-            TableColumn("File Type", value: \.fileType) { item in
-                Text(item.fileType.isEmpty ? "--" : item.fileType.uppercased())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .width(min: 50, ideal: 70)
-            .customizationID("fileType")
-            .defaultVisibility(.hidden)
-        } rows: {
-            ForEach(pane.items) { item in
-                TableRow(item)
-                    .itemProvider { NSItemProvider.fileDrag(item.url) }
-            }
+        FileListView(
+            style: .list,
+            folder: pane.url,
+            items: pane.items,
+            selection: pane.selection,
+            sort: pane.sortCriteria,
+            register: { pane.focusView = $0 },
+            onSelect: { if pane.selection != $0 { pane.selection = $0 } },
+            onOpen: { browser.open($0, in: pane) },
+            onSort: { pane.sortCriteria = $0 },
+            onDrop: { browser.drop($0, into: $1, copy: $2) },
+            menu: { FileMenu(ids: $0, folder: pane.url, pane: pane, tab: tab, browser: browser).make() },
+            onKey: { browser.handle($0, in: pane) },
+            onActivate: { tab.activate(pane) }
+        )
+        .overlay {
+            if pane.isLoading(pane.url), pane.items.isEmpty { ProgressView().controlSize(.small) }
         }
-        .contextMenu(forSelectionType: FileItem.ID.self) { ids in
-            FileContextMenu(ids: ids, folder: pane.url, pane: pane, tab: tab, browser: browser)
-        } primaryAction: { ids in
-            browser.open(ids, in: pane)
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            browser.drop(urls, into: pane.url)
-        }
-        .onKeyPress(.space) {
-            browser.toggleQuickLook(in: pane)
-            return .handled
-        }
-        .onKeyPress(.return) {
-            guard !pane.selection.isEmpty else { return .ignored }
-            browser.beginBatchRename(in: pane)
-            return .handled
-        }
-    }
-
-    private func dateText(_ date: Date) -> some View {
-        Text(date == .distantPast ? "--" : date.formatted(date: .abbreviated, time: .shortened))
-            .foregroundStyle(.secondary)
-    }
-
-    private func sizeText(for item: FileItem) -> String {
-        if let folderSize = item.folderSize {
-            return ByteCountFormatter.string(fromByteCount: folderSize, countStyle: .file)
-        }
-        if item.isDirectory {
-            return item.isBrowsable && AppSettings.shared.calculateFolderSizes ? "…" : "--"
-        }
-        return ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)
     }
 }
 
@@ -216,8 +137,8 @@ struct PathBar: View {
     }
 
     private func beginEditing() {
-        let path = pane.url.path
-        editedPath = path == "/" ? path : path + "/"
+        let path = pane.url.typedPath
+        editedPath = path.hasSuffix("/") ? path : path + "/"
         error = nil
         isEditing = true
     }
