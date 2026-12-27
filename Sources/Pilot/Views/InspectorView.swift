@@ -1,7 +1,7 @@
 import QuickLookThumbnailing
 import SwiftUI
 
-/// Path Finder-style info panel for the active pane's selection, or its folder when nothing is selected.
+/// Info panel for the active pane's selection, or its folder when nothing is selected.
 struct InspectorView: View {
     let browser: BrowserModel
 

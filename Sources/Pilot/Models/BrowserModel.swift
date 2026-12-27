@@ -410,7 +410,7 @@ final class BrowserModel {
         }
     }
 
-    // MARK: Path Finder tools
+    // MARK: Tools
 
     func openInTerminal(_ folder: URL) {
         if let login = RemoteConnection(url: folder) {

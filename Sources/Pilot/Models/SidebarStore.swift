@@ -105,7 +105,7 @@ final class SidebarStore {
     }
 }
 
-/// Path Finder-style shelf: collect files from anywhere, then copy or move them all at once.
+/// Shelf for files: collect files from anywhere, then copy or move them all at once.
 @Observable
 final class DropStack {
     static let shared = DropStack()
