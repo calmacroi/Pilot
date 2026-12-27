@@ -63,7 +63,7 @@ struct SearchSheet: View {
         // Showing matches in batches keeps large searches fluid.
         var batch: [FileItem] = []
         var lastUpdate = Date()
-        for await item in FileSearch.results(for: query, in: folder, includesHidden: AppSettings.shared.showHidden) {
+        for await item in FileSearch.results(for: query, in: folder, includesHidden: HiddenFilesStore.shows(in: folder)) {
             batch.append(item)
             if Date().timeIntervalSince(lastUpdate) > 0.1 {
                 results += batch

@@ -135,10 +135,10 @@ struct BrowserToolbar: ToolbarContent {
             }
             .help("Dual Pane (⌘U)")
 
-            Toggle(isOn: Binding(get: { settings.showHidden }, set: { settings.showHidden = $0 })) {
-                Label("Hidden Files", systemImage: settings.showHidden ? "eye" : "eye.slash")
+            Toggle(isOn: Binding(get: { pane.showsHidden }, set: { pane.showsHidden = $0 })) {
+                Label("Hidden Files", systemImage: pane.showsHidden ? "eye" : "eye.slash")
             }
-            .help("Show Hidden Files (⇧⌘.)")
+            .help("Show Hidden Files in This Folder (⇧⌘.)")
 
             Button { browser.openInTerminal(browser.targetFolder(for: pane)) } label: {
                 Label("Terminal", systemImage: "terminal")

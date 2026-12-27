@@ -55,6 +55,17 @@ final class BrowserModel {
         NotificationCenter.default.addObserver(forName: .pilotFilesChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadAllPanes() }
         }
+        NotificationCenter.default.addObserver(forName: .pilotSortingChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.tabs.flatMap { [$0.left, $0.right].compactMap { $0 } }.forEach { $0.refreshSort() }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: .pilotHiddenFilesChanged, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let folder = note.object as? URL else { return }
+                self.tabs.flatMap { [$0.left, $0.right].compactMap { $0 } }.filter { $0.isShowing(folder) }.forEach { $0.reload() }
+            }
+        }
         // Watching a folder doesn't reveal new colors of its items, e.g. ones set in Finder.
         for name in [Notification.Name.pilotLabelsChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -321,7 +332,7 @@ final class BrowserModel {
         let client = try await RemoteSessions.shared.connect(connection)
         let start = connection.initialPath.trimmingCharacters(in: .whitespaces)
         let relative = start.hasPrefix("~/") ? String(start.dropFirst(2)) : start == "~" ? "" : start
-        pane.navigate(to: connection.url(path: try await client.realPath(relative.isEmpty ? "." : relative)))
+        pane.openAsRoot(connection.url(path: try await client.realPath(relative.isEmpty ? "." : relative)))
     }
 
     /// Closes a server connection; panes showing the server return to the home folder.
@@ -422,6 +433,10 @@ final class BrowserModel {
 
     func addToSidebar(_ urls: [URL]) {
         urls.compactMap(FileItem.init(url:)).filter(\.isBrowsable).forEach { SidebarStore.shared.addFavorite($0.url) }
+    }
+
+    func addToLocations(_ urls: [URL]) {
+        urls.compactMap(FileItem.init(url:)).filter(\.isBrowsable).forEach { LocationStore.shared.add($0.url) }
     }
 
     func addToDropStack(_ urls: [URL]) {

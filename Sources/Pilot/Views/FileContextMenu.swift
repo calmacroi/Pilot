@@ -41,6 +41,7 @@ struct FileMenu {
                 isLocal ? item("Add to Sidebar") { browser.addToSidebar([folder]) } : nil,
             ].compactMap { $0 },
             [
+                hiddenFilesItem("Show Hidden Files", for: folder),
                 item("Refresh") { pane.reload() },
                 item("Find in Subfolders…") { browser.sheet = .search(folder) },
                 item("Select Matching…") { focusFolder(); browser.sheet = .selectMatching(pane) },
@@ -91,12 +92,21 @@ struct FileMenu {
             colorMenu(for: urls, files: files),
             item("Add to Drop Stack") { browser.addToDropStack(urls) },
             folders.isEmpty ? nil : item("Add to Sidebar") { browser.addToSidebar(urls) },
+            folders.isEmpty ? nil : item("Add to Locations") { browser.addToLocations(urls) },
+            folders.count == 1 && files.count == 1 ? hiddenFilesItem("Show Hidden Files Inside", for: folders[0].url) : nil,
             folders.isEmpty ? nil : item("Open in Terminal") { folders.forEach { browser.openInTerminal($0.url) } },
             item("Run Command Here…") { browser.sheet = .runCommand(folders.count == 1 ? folders[0].url : folder) },
             plainFiles.count == 2 && files.count == 2 ? item("Compare Files") { browser.compareFiles(plainFiles[0].url, plainFiles[1].url) } : nil,
         ].compactMap { $0 })
         groups.append([item("Show in Finder") { browser.revealInFinder(urls) }])
         return groups
+    }
+
+    private func hiddenFilesItem(_ title: String, for folder: URL) -> NSMenuItem {
+        let shows = HiddenFilesStore.shows(in: folder)
+        let entry = item(title) { HiddenFilesStore.set(!shows, for: folder) }
+        entry.state = shows ? .on : .off
+        return entry
     }
 
     private func colorMenu(for urls: [URL], files: [FileItem]) -> NSMenuItem {

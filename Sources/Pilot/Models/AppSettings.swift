@@ -6,7 +6,7 @@ import Observation
 final class AppSettings {
     static let shared = AppSettings()
 
-    /// Show dotfiles and items flagged hidden.
+    /// Show dotfiles and items flagged hidden in folders without their own choice.
     var showHidden: Bool {
         didSet { UserDefaults.standard.set(showHidden, forKey: Keys.showHidden) }
     }
@@ -36,7 +36,7 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(terminalBundleID, forKey: Keys.terminalBundleID) }
     }
 
-    /// Sort levels for newly opened panes; follows the sort the user last picked.
+    /// Sort levels of folders that have no order of their own.
     var defaultSortCriteria: [SortCriterion] {
         didSet {
             if let data = try? JSONEncoder().encode(defaultSortCriteria) {

@@ -6,7 +6,7 @@ import Observation
 final class SidebarStore {
     static let shared = SidebarStore()
 
-    /// Favorite folders in sidebar order.
+    /// Favorite folders and files in sidebar order.
     private(set) var favorites: [URL] {
         didSet { save(favorites, key: Keys.favorites) }
     }
@@ -44,6 +44,23 @@ final class SidebarStore {
         favorites.append(url)
     }
 
+    /// Puts dropped files and folders at this position; ones that are favorites already move there.
+    /// Returns whether there was anything to add. Items on servers can't be favorites.
+    @discardableResult
+    func insertFavorites(_ urls: [URL], at index: Int) -> Bool {
+        var added: [URL] = []
+        for url in urls.map({ $0.resolvedFileURL.normalizedFileURL })
+        where url.isFileURL && !added.contains(url) && FileManager.default.fileExists(atPath: url.path) {
+            added.append(url)
+        }
+        guard !added.isEmpty else { return false }
+        let index = min(max(index, 0), favorites.count)
+        let before = favorites[..<index].filter { !added.contains($0) }
+        let after = favorites[index...].filter { !added.contains($0) }
+        favorites = before + added + after
+        return true
+    }
+
     func removeFavorite(_ url: URL) {
         favorites.removeAll { $0 == url }
     }
@@ -75,7 +92,7 @@ final class SidebarStore {
         case home.appendingPathComponent("Downloads").normalizedFileURL: return "arrow.down.circle"
         default:
             if url.path.hasSuffix("com~apple~CloudDocs") { return "icloud" }
-            return "folder"
+            return url.hasDirectoryPath ? "folder" : "doc"
         }
     }
 

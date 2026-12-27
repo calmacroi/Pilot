@@ -6,8 +6,10 @@ struct SidebarView: View {
     private let store = SidebarStore.shared
     private let connections = ConnectionStore.shared
     private let sessions = RemoteSessions.shared
-    @State private var volumes: [URL] = SidebarView.mountedVolumes()
+    private let locations = LocationStore.shared
+    @Environment(\.openSettings) private var openSettings
     @State private var showsRecents = true
+    @State private var isHeaderTargeted = false
 
     var body: some View {
         // The Drop Stack sits below the list, not in a safe-area inset: an inset overlaps the
@@ -22,17 +24,36 @@ struct SidebarView: View {
 
     private var sidebarList: some View {
         List {
-            Section("Favorites") {
+            Section {
                 ForEach(store.favorites, id: \.self) { url in
-                    row(url, symbol: SidebarStore.symbol(for: url))
+                    row(url, symbol: SidebarStore.symbol(for: url), takesDrops: false)
                         .contextMenu {
-                            Button("Open in New Tab") { browser.newTab(at: url) }
-                            Button("Open in Terminal") { browser.openInTerminal(url) }
+                            if url.hasDirectoryPath {
+                                Button("Open in New Tab") { browser.newTab(at: url) }
+                                Button("Open in Terminal") { browser.openInTerminal(url) }
+                            } else {
+                                Button("Show in Finder") { browser.revealInFinder([url]) }
+                            }
                             Divider()
                             Button("Remove from Sidebar") { store.removeFavorite(url) }
                         }
                 }
                 .onMove { store.moveFavorites(from: $0, to: $1) }
+                .dropDestination(for: URL.self) { urls, index in
+                    // Several files arrive in no particular order.
+                    store.insertFavorites(urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }, at: index)
+                }
+            } header: {
+                // The list itself refuses drops on section headers.
+                Text("Favorites")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay {
+                        FileDropArea(isTargeted: $isHeaderTargeted, onDrop: { store.insertFavorites($0, at: 0) }) {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(Color.accentColor.opacity(isHeaderTargeted ? 0.25 : 0))
+                                .frame(height: 28)
+                        }
+                    }
             }
 
             Section("Servers") {
@@ -63,18 +84,56 @@ struct SidebarView: View {
                 Text("Recent")
             }
 
-            Section("Locations") {
-                ForEach(volumes, id: \.self) { url in
-                    row(url, symbol: url.path == "/" ? "internaldrive" : "externaldrive")
+            Section {
+                ForEach(locations.visible) { location in
+                    row(location.url, title: location.title, symbol: location.symbol)
+                        .contextMenu {
+                            Button("Open in New Tab") { browser.newTab(at: location.url) }
+                            Button("Open in Terminal") { browser.openInTerminal(location.url) }
+                            Divider()
+                            Button("Remove from Locations") { locations.remove(location) }
+                            Divider()
+                            locationCommands
+                        }
+                }
+            } header: {
+                HStack {
+                    Text("Locations")
+                    Spacer()
+                    Menu { locationCommands } label: { Image(systemName: "plus") }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Add or configure locations")
+                        .accessibilityLabel("Add or configure locations")
                 }
             }
         }
         .listStyle(.sidebar)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
-            volumes = Self.mountedVolumes()
+            locations.refresh()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
-            volumes = Self.mountedVolumes()
+            locations.refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            locations.refresh()
+        }
+    }
+
+    @ViewBuilder
+    private var locationCommands: some View {
+        Button("Add Folder…") { locations.addFromPanel() }
+        if !locations.hidden.isEmpty {
+            Menu("Show Again") {
+                ForEach(locations.hidden) { location in
+                    Button(location.title) { locations.setVisible(true, for: location) }
+                }
+            }
+        }
+        Button("Configure Locations…") {
+            UserDefaults.standard.set(SettingsTab.locations.rawValue, forKey: SettingsTab.key)
+            openSettings()
         }
     }
 
@@ -104,12 +163,14 @@ struct SidebarView: View {
         }
     }
 
-    private func row(_ url: URL, symbol: String) -> some View {
+    /// `takesDrops`: whether files dropped on the row go into its folder.
+    @ViewBuilder
+    private func row(_ url: URL, title: String? = nil, symbol: String, takesDrops: Bool = true) -> some View {
         let isCurrent = browser.activePane.url == url
-        return Button {
-            browser.activePane.navigate(to: url)
+        let button = Button {
+            if url.hasDirectoryPath { browser.activePane.openAsRoot(url) } else { NSWorkspace.shared.open(url) }
         } label: {
-            Label(url.displayName, systemImage: symbol)
+            Label(title ?? url.displayName, systemImage: symbol)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -117,16 +178,10 @@ struct SidebarView: View {
         .fontWeight(isCurrent ? .semibold : .regular)
         .listRowBackground(isCurrent ? Color.accentColor.opacity(0.15).clipShape(RoundedRectangle(cornerRadius: 5)) : nil)
         .help(url.path)
-        .dropDestination(for: URL.self) { urls, _ in
-            browser.drop(urls, into: url)
+        if takesDrops {
+            button.dropDestination(for: URL.self) { urls, _ in browser.drop(urls, into: url) }
+        } else {
+            button
         }
-    }
-
-    private static func mountedVolumes() -> [URL] {
-        let volumes = FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: [.volumeNameKey],
-            options: [.skipHiddenVolumes]
-        ) ?? []
-        return volumes.map(\.normalizedFileURL)
     }
 }

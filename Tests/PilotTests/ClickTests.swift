@@ -135,6 +135,42 @@ final class ClickTests: XCTestCase {
         XCTAssert(tab.left.previewFolder?.lastPathComponent == "Folder 02")
     }
 
+    func testSidebarFolderBecomesFirstColumn() throws {
+        let root = try Self.makeTree(folders: 3, filesInEach: 2)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inner = root.appendingPathComponent("Folder 01").normalizedFileURL
+        let store = SidebarStore.shared
+        let favorites = store.favorites
+        favorites.forEach(store.removeFavorite)
+        store.addFavorite(inner)
+        defer { store.removeFavorite(inner); favorites.forEach(store.addFavorite) }
+
+        let browser = BrowserModel(url: root)
+        let pane = browser.activePane
+        pane.viewMode = .columns
+        let window = Self.show(HStack(spacing: 0) {
+            SidebarView(browser: browser).frame(width: 220)
+            TabContentView(tab: browser.selectedTab, browser: browser)
+        })
+        defer { window.close() }
+        let tables = { Self.tables(in: window.contentView!).sorted { $0.convert(NSPoint.zero, to: nil).x < $1.convert(NSPoint.zero, to: nil).x } }
+        func clickFavorite() { Self.click(row: 1, x: 90, in: tables()[0]); Self.pump(0.4) }
+
+        clickFavorite()
+        XCTAssertEqual(pane.columnFolders, [inner], "a folder below the first column")
+        XCTAssertEqual(tables().count, 2)
+
+        pane.openAsRoot(root)
+        pane.navigate(to: inner, recordHistory: false)
+        pane.selection = [inner.appendingPathComponent("file 0.txt").normalizedFileURL]
+        Self.pump(0.3)
+        XCTAssertEqual(pane.columnFolders, [root, inner])
+        clickFavorite()
+        XCTAssertEqual(pane.columnFolders, [inner], "the folder that is open already")
+        XCTAssertTrue(pane.selection.isEmpty)
+        XCTAssertEqual(tables().count, 2)
+    }
+
     func testClickingAPaneMakesItActive() throws {
         let root = try Self.makeTree(folders: 4, filesInEach: 1)
         let browser = BrowserModel(url: root)
@@ -204,7 +240,7 @@ private final class ActiveWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
-final class FakeRowDrag: NSObject, NSDraggingInfo {
+class FakeRowDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     init(_ pasteboard: NSPasteboard) { draggingPasteboard = pasteboard }
 

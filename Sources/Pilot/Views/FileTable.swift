@@ -63,6 +63,8 @@ struct PathBar: View {
                 breadcrumbs
             }
 
+            if !isEditing { SortStatus(pane: pane).layoutPriority(0.5) }
+
             Text(error ?? statusText)
                 .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                 .lineLimit(1)
@@ -149,7 +151,7 @@ struct PathBar: View {
     }
 
     private func refreshSuggestions() {
-        suggestions.list.items = PathCompleter.suggestions(for: editedPath, showHidden: AppSettings.shared.showHidden)
+        suggestions.list.items = PathCompleter.suggestions(for: editedPath, showHidden: pane.showsHidden)
         suggestions.list.highlighted = nil
     }
 

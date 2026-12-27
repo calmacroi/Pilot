@@ -133,8 +133,14 @@ struct PilotCommands: Commands {
             Button("Move to Other Pane") { withPane { browser, pane in browser.transferSelection(from: pane, move: true) } }
                 .keyboardShortcut(Self.functionKey(NSF6FunctionKey), modifiers: [])
             Divider()
-            Toggle("Show Hidden Files", isOn: Binding(get: { settings.showHidden }, set: { settings.showHidden = $0 }))
-                .keyboardShortcut(".", modifiers: [.command, .shift])
+            Toggle("Show Hidden Files in This Folder", isOn: Binding(
+                get: { browser?.activePane.showsHidden ?? false },
+                set: { browser?.activePane.showsHidden = $0 }
+            ))
+            .keyboardShortcut(".", modifiers: [.command, .shift])
+            .disabled(browser == nil)
+            Button("Use Default for Hidden Files") { browser?.activePane.useDefaultShowsHidden() }
+                .disabled(browser?.activePane.hasOwnShowsHidden != true)
             Menu("Sort By") {
                 ForEach(SortKey.allCases) { key in
                     Toggle(key.title, isOn: Binding(
@@ -144,6 +150,10 @@ struct PilotCommands: Commands {
                 }
                 Divider()
                 Button("Reverse Order") { browser?.activePane.reversePrimarySort() }
+                Divider()
+                Button("Use Default Order for This Folder") { browser?.activePane.useDefaultSort() }
+                    .disabled(browser?.activePane.hasOwnSort != true)
+                Button("Make This the Default Order") { browser?.activePane.makeSortDefault() }
             }
             .disabled(browser == nil)
             Toggle("Folders Always on Top", isOn: Binding(get: { settings.foldersOnTop }, set: { settings.foldersOnTop = $0 }))

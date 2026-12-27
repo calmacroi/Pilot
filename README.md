@@ -42,7 +42,7 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 | Move to Trash | ⌘⌫ |
 | New folder | ⇧⌘N |
 | Go to folder | ⇧⌘G |
-| Show hidden files | ⇧⌘. |
+| Show hidden files in this folder | ⇧⌘. |
 | Color label (red, orange, yellow, green, blue, purple, gray) / none | ⌃1–⌃7 / ⌃0 |
 | Copy POSIX path | ⌥⌘C, or right-click → Copy POSIX Path |
 | List / column view | ⌥⌘1 / ⌥⌘2, or the toolbar switch |
@@ -61,7 +61,7 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
   into folders), Return or a click goes there.
 - **Inspector** — preview, size (folder sizes computed), dates, path and permissions for the selection.
 - **Drop Stack** — bottom of the sidebar: drop files from anywhere, then copy or move them all to the current folder.
-- **Sidebar** — reorder favorites by dragging, right-click to remove, recent folders below (also Go ▸ Recent Folders).
+- **Sidebar** — drop folders or files on Favorites to add them there (nothing is copied or moved), reorder favorites by dragging, right-click to remove, recent folders below (also Go ▸ Recent Folders).
 - **Sorting** — sort by name, date added, modified or created, kind, file type and size, several at once:
   the toolbar's Sort button lists the levels highest priority first (drag to reorder, pick direction,
   add or remove levels). Clicking a column header makes that column the top level. "Folders always on top"
@@ -69,6 +69,15 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 - **Color labels** — right-click ▸ Color, File ▸ Color or the inspector. These are Finder's own color tags, so both
   apps show the same; other tags are kept. Settings (⌘,) choose between coloring the whole row, the name only or
   nothing, and whether folder icons are colored too. Not available for files on servers.
+- **Hidden files per folder** — ⇧⌘., the eye in the toolbar or a right-click shows or hides them for one folder, and
+  Pilot remembers it for that folder. Settings ▸ General sets what all other folders do.
+- **Locations** — disks and cloud folders (iCloud Drive, OneDrive, Google Drive, Dropbox …) are found by themselves.
+  Settings ▸ Locations chooses which ones the sidebar shows and adds other folders; the section's + and a right-click
+  do the same. Removing a location never touches the folder.
+- **Sorting per folder** — every folder remembers its own order, also after being renamed or moved, and in column
+  view each column follows its folder's. The path bar shows the current one (colored if it is the folder's own;
+  click to edit). Folders without one use the default: "Make Default" in the sort editor changes it, "Use Default"
+  returns a folder to it.
 - **Folder sizes** — View ▸ Calculate Folder Sizes fills and sorts the Size column; Recalculate refreshes.
 - **Servers (SFTP)** — ⌘K or Servers in the sidebar. Uses the system's `ssh`, so keys, the agent, jump hosts and
   aliases from `~/.ssh/config` work. Passwords can be kept in the keychain. Browse, copy, move, rename and delete like

@@ -95,7 +95,9 @@ struct QuickOpenSheet: View {
     private var entries: [Entry] {
         let pane = browser.activePane
         let folder = { (url: URL, symbol: String) in
-            Entry(title: url.displayName, detail: url.path, symbol: symbol) { pane.navigate(to: url) }
+            Entry(title: url.displayName, detail: url.path, symbol: symbol) {
+                if url.hasDirectoryPath { pane.navigate(to: url) } else { NSWorkspace.shared.open(url) }
+            }
         }
         let command = { (title: String, symbol: String, run: @escaping @MainActor () -> Void) in
             Entry(title: title, detail: "Command", symbol: symbol, run: run)
@@ -117,7 +119,7 @@ struct QuickOpenSheet: View {
                 command("New Tab", "plus.square") { browser.newTab() },
                 command("Dual Pane", "rectangle.split.2x1") { browser.selectedTab.toggleDualPane() },
                 command("Sync Browsing", "link") { browser.selectedTab.syncsBrowsing.toggle() },
-                command("Show Hidden Files", "eye") { AppSettings.shared.showHidden.toggle() },
+                command("Show Hidden Files", "eye") { pane.showsHidden.toggle() },
                 command("Open in Terminal", "terminal") { browser.openInTerminal(browser.targetFolder(for: pane)) },
                 command("Refresh", "arrow.clockwise") { pane.reload() },
             ]

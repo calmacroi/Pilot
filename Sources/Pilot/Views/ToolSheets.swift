@@ -271,7 +271,75 @@ struct RunCommandSheet: View {
     }
 }
 
+enum SettingsTab: String {
+    case general, locations
+
+    /// Preferences key of the tab shown last.
+    static let key = "settingsTab"
+}
+
 struct SettingsView: View {
+    @AppStorage(SettingsTab.key) private var tab = SettingsTab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettings()
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
+            LocationSettings()
+                .tabItem { Label("Locations", systemImage: "externaldrive") }
+                .tag(SettingsTab.locations)
+        }
+    }
+}
+
+/// Chooses which disks, cloud folders and other folders the sidebar shows under Locations.
+struct LocationSettings: View {
+    private let store = LocationStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Checked locations are shown in the sidebar.").foregroundStyle(.secondary)
+            List {
+                section("Disks", .disk)
+                section("Cloud Folders", .cloud)
+                section("Added Folders", .folder)
+            }
+            .listStyle(.bordered)
+            .frame(height: 300)
+            Button("Add Folder…") { store.addFromPanel() }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .onAppear { store.refresh() }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ kind: Location.Kind) -> some View {
+        let locations = store.all.filter { $0.kind == kind }
+        if !locations.isEmpty {
+            Section(title) {
+                ForEach(locations) { location in
+                    HStack {
+                        Toggle(isOn: Binding(get: { store.isVisible(location) }, set: { store.setVisible($0, for: location) })) {
+                            Label(location.title, systemImage: location.symbol).lineLimit(1).truncationMode(.middle)
+                        }
+                        .help(location.url.path)
+                        Spacer()
+                        if kind == .folder {
+                            Button { store.remove(location) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.borderless)
+                                .help("Remove from this list; the folder itself is kept")
+                                .accessibilityLabel("Remove \(location.title)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct GeneralSettings: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -284,7 +352,7 @@ struct SettingsView: View {
                 Text("List").tag(ViewMode.list)
                 Text("Columns").tag(ViewMode.columns)
             }
-            Toggle("Show hidden files", isOn: $settings.showHidden)
+            Toggle("Show hidden files in folders without their own setting", isOn: $settings.showHidden)
             Toggle("Keep folders on top", isOn: $settings.foldersOnTop)
             Toggle("Calculate folder sizes", isOn: $settings.calculateFolderSizes)
             Picker("Show colors on:", selection: $settings.labelStyle) {
@@ -294,6 +362,6 @@ struct SettingsView: View {
             Toggle("Find leftover files when deleting an app", isOn: $settings.findsAppLeftovers)
         }
         .padding(20)
-        .frame(width: 400)
+        .frame(width: 460)
     }
 }

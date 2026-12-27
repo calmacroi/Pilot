@@ -18,13 +18,75 @@ final class PaneModel: Identifiable {
     private(set) var forwardStack: [URL] = []
 
     var selection: Set<FileItem.ID> = []
-    /// Sort levels, highest priority first. New panes start with the last order the user chose.
+    /// Sort levels of the current folder, highest priority first. Changing them is remembered for this folder.
     var sortCriteria: [SortCriterion] {
-        didSet {
-            guard sortCriteria != oldValue else { return }
-            settings.defaultSortCriteria = sortCriteria
-            applySort()
+        get { currentSort }
+        set {
+            guard newValue != currentSort, !newValue.isEmpty else { return }
+            FolderSortStore.set(newValue, for: url)
+            refreshSort()
         }
+    }
+    private var currentSort: [SortCriterion]
+    /// Whether the current folder has its own order instead of following the default.
+    private(set) var hasOwnSort = false
+
+    /// Makes the current folder follow the default order again.
+    func useDefaultSort() {
+        FolderSortStore.set(nil, for: url)
+        refreshSort()
+    }
+
+    /// Makes this order the one of every folder that has none of its own.
+    func makeSortDefault() {
+        settings.defaultSortCriteria = currentSort
+        FolderSortStore.set(nil, for: url)
+        refreshSort()
+    }
+
+    /// Whether the current folder's hidden files are shown. Changing it is remembered for this folder.
+    var showsHidden: Bool {
+        get { currentShowsHidden }
+        set {
+            guard newValue != currentShowsHidden else { return }
+            HiddenFilesStore.set(newValue, for: url)
+            // Panes of a browser have been reloaded by the change already.
+            if currentShowsHidden != newValue { reload() }
+        }
+    }
+    private var currentShowsHidden: Bool
+    /// Whether the current folder has its own choice about hidden files instead of following the default.
+    private(set) var hasOwnShowsHidden = false
+
+    /// Makes the current folder follow the default for hidden files again.
+    func useDefaultShowsHidden() {
+        HiddenFilesStore.set(nil, for: url)
+        if hasOwnShowsHidden { reload() }
+    }
+
+    /// Whether the folder is visible in this pane, as the current one or a column.
+    func isShowing(_ folder: URL) -> Bool {
+        folder == url || (viewMode == .columns && (columnFolders.contains(folder) || previewFolder == folder))
+    }
+
+    private func readShowsHidden() {
+        let own = HiddenFilesStore.choice(for: url)
+        if hasOwnShowsHidden != (own != nil) { hasOwnShowsHidden = own != nil }
+        let shows = own ?? settings.showHidden
+        if currentShowsHidden != shows { currentShowsHidden = shows }
+    }
+
+    /// Applies sort orders changed elsewhere, e.g. in another pane showing the same folder.
+    func refreshSort() {
+        readSort()
+        applySort()
+    }
+
+    private func readSort() {
+        let own = FolderSortStore.order(for: url)
+        let order = own ?? settings.defaultSortCriteria
+        if hasOwnSort != (own != nil) { hasOwnSort = own != nil }
+        if currentSort != order { currentSort = order }
     }
 
     /// Makes `key` the highest-priority sort level, keeping the others below it in their order.
@@ -38,14 +100,6 @@ final class PaneModel: Identifiable {
         sortCriteria[0].ascending.toggle()
     }
 
-    /// The sort as table comparators; setting it (e.g. by clicking a column header) updates `sortCriteria`.
-    var sortOrder: [KeyPathComparator<FileItem>] {
-        get { SortCriterion.comparators(for: sortCriteria) }
-        set {
-            let criteria = SortCriterion.criteria(from: newValue)
-            if !criteria.isEmpty { sortCriteria = criteria }
-        }
-    }
     /// The item shown in Quick Look, if the panel is open.
     var quickLookURL: URL?
     var viewMode: ViewMode {
@@ -89,7 +143,8 @@ final class PaneModel: Identifiable {
         self.settings = settings
         columnRoot = start
         viewMode = settings.defaultViewMode
-        sortCriteria = settings.defaultSortCriteria
+        currentSort = settings.defaultSortCriteria
+        currentShowsHidden = settings.showHidden
         load()
     }
 
@@ -133,11 +188,11 @@ final class PaneModel: Identifiable {
                 }
                 return []
             }
-            return arrange(listing)
+            return arrange(listing, in: folder)
         }
         watchColumn(folder)
         if let cached = listingCache[folder] { return cached }
-        let listing = arrange((try? readFolder(folder)) ?? [])
+        let listing = arrange((try? readFolder(folder)) ?? [], in: folder)
         listingCache[folder] = listing
         return listing
     }
@@ -184,6 +239,16 @@ final class PaneModel: Identifiable {
         onNavigate?(previous, target)
     }
 
+    /// Shows a folder picked in the sidebar: in column view it becomes the first column,
+    /// even if it is on screen already.
+    func openAsRoot(_ target: URL) {
+        let target = target.normalizedFileURL
+        if target == url { selection = [] } else { navigate(to: target) }
+        guard columnRoot != target else { return }
+        columnRoot = target
+        pruneColumnWatchers()
+    }
+
     func goBack() {
         guard let previous = backStack.popLast() else { return }
         forwardStack.append(url)
@@ -206,6 +271,7 @@ final class PaneModel: Identifiable {
 
     /// Re-reads the folder from disk.
     func reload() {
+        readShowsHidden()
         if url.isRemote {
             let shown = Set(columnFolders + [previewFolder].compactMap { $0 })
             for folder in remoteListings.keys where !shown.contains(folder) { remoteListings[folder] = nil }
@@ -217,7 +283,7 @@ final class PaneModel: Identifiable {
     /// Re-applies sort order and the folders-on-top preference without touching the disk.
     func applySort() {
         listingCache.removeAll()
-        let arranged = arrange(unsortedItems)
+        let arranged = arrange(unsortedItems, in: url)
         let filter = filterText.trimmingCharacters(in: .whitespaces)
         items = filter.isEmpty ? arranged : arranged.filter { $0.name.localizedCaseInsensitiveContains(filter) }
     }
@@ -244,18 +310,23 @@ final class PaneModel: Identifiable {
         }
     }
 
-    private func arrange(_ unsorted: [FileItem]) -> [FileItem] {
-        let sorted = unsorted.sorted(using: sortOrder)
+    private func arrange(_ unsorted: [FileItem], in folder: URL) -> [FileItem] {
+        let order = folder == url ? currentSort : FolderSortStore.order(for: folder) ?? settings.defaultSortCriteria
+        let sorted = unsorted.sorted(using: SortCriterion.comparators(for: order))
         return settings.foldersOnTop
             ? sorted.filter(\.isBrowsable) + sorted.filter { !$0.isBrowsable }
             : sorted
+    }
+
+    private func showsHidden(in folder: URL) -> Bool {
+        folder == url ? currentShowsHidden : HiddenFilesStore.choice(for: folder) ?? settings.showHidden
     }
 
     private func readFolder(_ folder: URL) throws -> [FileItem] {
         try FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: FileItem.resourceKeys,
-            options: settings.showHidden ? [] : [.skipsHiddenFiles]
+            options: showsHidden(in: folder) ? [] : [.skipsHiddenFiles]
         ).compactMap(FileItem.init(url:))
     }
 
@@ -286,7 +357,7 @@ final class PaneModel: Identifiable {
         let request = UUID()
         requests[folder] = request
         loadingFolders.insert(folder)
-        let showHidden = settings.showHidden
+        let showHidden = showsHidden(in: folder)
         Task { @MainActor [weak self] in
             let result: Result<[FileItem], Error>
             do {
@@ -314,6 +385,8 @@ final class PaneModel: Identifiable {
     }
 
     private func load() {
+        readSort()
+        readShowsHidden()
         if url.isRemote { return loadRemote() }
         do {
             unsortedItems = try readFolder(url)

@@ -16,6 +16,23 @@ struct SortButton: View {
     }
 }
 
+/// Says how the pane's folder is sorted; a click opens the editor.
+struct SortStatus: View {
+    let pane: PaneModel
+    @State private var isPresented = false
+
+    var body: some View {
+        Button { isPresented.toggle() } label: {
+            Text(pane.sortCriteria.map { "\($0.key.title) \($0.ascending ? "↑" : "↓")" }.joined(separator: ", "))
+                .lineLimit(1)
+                .foregroundStyle(pane.hasOwnSort ? Color.accentColor : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(pane.hasOwnSort ? "This folder's own sort order" : "Default sort order")
+        .popover(isPresented: $isPresented, arrowEdge: .top) { SortEditor(pane: pane) }
+    }
+}
+
 /// Edits a pane's sort levels: the first row has the highest priority, later rows break ties.
 struct SortEditor: View {
     @Bindable var pane: PaneModel
@@ -26,7 +43,10 @@ struct SortEditor: View {
         let unused = SortKey.allCases.filter { key in !pane.sortCriteria.contains { $0.key == key } }
 
         VStack(alignment: .leading, spacing: 10) {
-            Text("Sort By").font(.headline)
+            Text("Sort “\(pane.title)” By").font(.headline).lineLimit(1)
+            Text(pane.hasOwnSort ? "This folder has its own order, which Pilot remembers." : "This folder uses the default order. Changes apply only to this folder.")
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Highest priority first. Later levels only decide between items that tie on the ones above.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -50,7 +70,12 @@ struct SortEditor: View {
                 .fixedSize()
                 .disabled(unused.isEmpty)
                 Spacer()
-                Button("Reset") { pane.sortCriteria = SortCriterion.defaultOrder }
+                Button("Use Default") { pane.useDefaultSort() }
+                    .disabled(!pane.hasOwnSort)
+                    .help("Sort this folder like all folders without their own order")
+                Button("Make Default") { pane.makeSortDefault() }
+                    .disabled(pane.sortCriteria == settings.defaultSortCriteria)
+                    .help("Use this order for every folder without its own")
             }
 
             Divider()
