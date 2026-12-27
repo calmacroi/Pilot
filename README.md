@@ -1,8 +1,8 @@
 # Pilot
 
-A file browser for macOS 14+ combining TotalFinder (tabs, dual pane, folders on top, cut & paste)
-with Path Finder's power tools (inspector, Drop Stack, batch rename, folder sizes, terminal) and
-ForkLift's server features (SFTP, transfer queue, sync, remote editing).
+A native file browser for macOS 14+ with tabs, dual pane, list and column views, cut & paste of files,
+color labels, sorting remembered per folder, an inspector, a Drop Stack, batch rename, folder sizes and
+terminal integration. It also works with servers over SFTP, with a transfer queue, folder sync and remote editing.
 It runs as a standalone SwiftUI app, so it needs no Finder injection and works with System Integrity Protection on.
 
 ## Build, run, test
@@ -93,7 +93,7 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 - **Compare files** — select two files and choose Compare Files (needs FileMerge from Xcode).
 - **Terminal** — opens your chosen terminal app in the folder, or runs a one-off command and shows its output.
 
-Drag files between panes, onto sidebar entries or breadcrumbs, or out to other apps. Within one volume a
+Drag files between panes, onto recent folders, locations or breadcrumbs, or out to other apps. Within one volume a
 drop moves, across volumes it copies, like Finder.
 
 ## Layout
