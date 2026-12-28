@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 
 /// An entry of the sidebar's Locations section.
 struct Location: Identifiable, Hashable {
@@ -33,10 +34,14 @@ struct Location: Identifiable, Hashable {
 final class LocationStore {
     static let shared = LocationStore()
 
-    /// Every known location, including the ones not shown.
+    /// Every known location in the user's order, including the ones not shown.
     var all: [Location] {
         let found = detected
-        return found + added.filter { url in !found.contains { $0.url == url } }.map { Location(url: $0, kind: .folder) }
+        let known = found + added.filter { url in !found.contains { $0.url == url } }.map { Location(url: $0, kind: .folder) }
+        let position = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return known.enumerated()
+            .sorted { (position[$0.element.url.path] ?? .max, $0.offset) < (position[$1.element.url.path] ?? .max, $1.offset) }
+            .map(\.element)
     }
 
     /// The locations shown in the sidebar.
@@ -55,7 +60,13 @@ final class LocationStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let detect: () -> [Location]
 
+    /// Paths in the order chosen by the user; new locations follow at the end.
+    private var order: [String] {
+        didSet { defaults.set(order, forKey: Keys.order) }
+    }
+
     private enum Keys {
+        static let order = "locationOrder"
         static let added = "addedLocations"
         static let hidden = "hiddenLocations"
     }
@@ -65,6 +76,7 @@ final class LocationStore {
         self.detect = detect
         added = (defaults.stringArray(forKey: Keys.added) ?? []).map { URL(fileURLWithPath: $0, isDirectory: true).normalizedFileURL }
         hiddenPaths = Set(defaults.stringArray(forKey: Keys.hidden) ?? [])
+        order = defaults.stringArray(forKey: Keys.order) ?? []
         detected = detect()
     }
 
@@ -79,6 +91,21 @@ final class LocationStore {
     /// Shows or hides a location without forgetting it.
     func setVisible(_ isVisible: Bool, for location: Location) {
         if isVisible { hiddenPaths.remove(location.url.path) } else { hiddenPaths.insert(location.url.path) }
+    }
+
+    /// Moves entries of `all`.
+    func move(from source: IndexSet, to destination: Int) {
+        var paths = all.map(\.url.path)
+        paths.move(fromOffsets: source, toOffset: destination)
+        order = paths
+    }
+
+    /// Moves entries of `visible`; hidden locations keep their place.
+    func moveVisible(from source: IndexSet, to destination: Int) {
+        var shown = visible
+        shown.move(fromOffsets: source, toOffset: destination)
+        var next = shown.makeIterator()
+        order = all.map { (isVisible($0) ? next.next() ?? $0 : $0).url.path }
     }
 
     /// Adds a folder, or shows it again if it is known already.

@@ -272,7 +272,7 @@ struct RunCommandSheet: View {
 }
 
 enum SettingsTab: String {
-    case general, locations
+    case general, sidebar
 
     /// Preferences key of the tab shown last.
     static let key = "settingsTab"
@@ -286,60 +286,87 @@ struct SettingsView: View {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
-            LocationSettings()
-                .tabItem { Label("Locations", systemImage: "externaldrive") }
-                .tag(SettingsTab.locations)
+            SidebarSettings()
+                .tabItem { Label("Sidebar", systemImage: "sidebar.left") }
+                .tag(SettingsTab.sidebar)
         }
     }
 }
 
-/// Chooses which disks, cloud folders and other folders the sidebar shows under Locations.
-struct LocationSettings: View {
+/// Arranges the sidebar's sections and chooses what it shows under Locations.
+struct SidebarSettings: View {
+    @Environment(AppSettings.self) private var settings
     private let store = LocationStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Checked locations are shown in the sidebar.").foregroundStyle(.secondary)
+        @Bindable var settings = settings
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Order of Sections").font(.headline)
             List {
-                section("Disks", .disk)
-                section("Cloud Folders", .cloud)
-                section("Added Folders", .folder)
+                ForEach(settings.sidebarOrder) { section in
+                    row(at: settings.sidebarOrder.firstIndex(of: section) ?? 0, of: settings.sidebarOrder.count, title: section.title) {
+                        settings.sidebarOrder.move(fromOffsets: $0, toOffset: $1)
+                    } content: {
+                        Label(section.title, systemImage: section.symbol)
+                    }
+                }
+                .onMove { settings.sidebarOrder.move(fromOffsets: $0, toOffset: $1) }
             }
             .listStyle(.bordered)
-            .frame(height: 300)
-            Button("Add Folder…") { store.addFromPanel() }
-        }
-        .padding(20)
-        .frame(width: 460)
-        .onAppear { store.refresh() }
-    }
+            .frame(height: 122)
 
-    @ViewBuilder
-    private func section(_ title: String, _ kind: Location.Kind) -> some View {
-        let locations = store.all.filter { $0.kind == kind }
-        if !locations.isEmpty {
-            Section(title) {
-                ForEach(locations) { location in
-                    HStack {
+            Text("Locations").font(.headline).padding(.top, 8)
+            List {
+                let locations = store.all
+                ForEach(Array(locations.enumerated()), id: \.element.id) { index, location in
+                    row(at: index, of: locations.count, title: location.title, onMove: store.move) {
                         Toggle(isOn: Binding(get: { store.isVisible(location) }, set: { store.setVisible($0, for: location) })) {
                             Label(location.title, systemImage: location.symbol).lineLimit(1).truncationMode(.middle)
                         }
                         .help(location.url.path)
-                        Spacer()
-                        if kind == .folder {
-                            Button { store.remove(location) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
-                                .buttonStyle(.borderless)
+                        Spacer(minLength: 0)
+                        if location.kind == .folder {
+                            Button { store.remove(location) } label: { Image(systemName: "minus.circle.fill") }
                                 .help("Remove from this list; the folder itself is kept")
                                 .accessibilityLabel("Remove \(location.title)")
                         }
                     }
                 }
+                .onMove { store.move(from: $0, to: $1) }
+            }
+            .listStyle(.bordered)
+            .frame(height: 230)
+            HStack {
+                Button("Add Folder…") { store.addFromPanel() }
+                Spacer()
+                Text("Only checked locations are shown. Drag to reorder.").font(.callout).foregroundStyle(.secondary)
             }
         }
+        .padding(20)
+        .frame(width: 520)
+        .fixedSize()
+        .onAppear { store.refresh() }
+    }
+
+    /// List row with arrows as an alternative to dragging.
+    private func row(at index: Int, of count: Int, title: String, onMove: @escaping (IndexSet, Int) -> Void,
+                     @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+            content()
+            Spacer(minLength: 0)
+            Button { onMove([index], index - 1) } label: { Image(systemName: "chevron.up") }
+                .disabled(index == 0)
+                .accessibilityLabel("Move \(title) up")
+            Button { onMove([index], index + 2) } label: { Image(systemName: "chevron.down") }
+                .disabled(index == count - 1)
+                .accessibilityLabel("Move \(title) down")
+        }
+        .buttonStyle(.borderless)
     }
 }
 
-private struct GeneralSettings: View {
+struct GeneralSettings: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -362,6 +389,8 @@ private struct GeneralSettings: View {
             Toggle("Find leftover files when deleting an app", isOn: $settings.findsAppLeftovers)
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(minWidth: 460)
+        // Keeps the window from cutting off labels wider than it.
+        .fixedSize()
     }
 }

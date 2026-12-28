@@ -8,6 +8,7 @@ struct SidebarView: View {
     private let sessions = RemoteSessions.shared
     private let locations = LocationStore.shared
     @Environment(\.openSettings) private var openSettings
+    @Environment(AppSettings.self) private var settings
     @State private var showsRecents = true
     @State private var isHeaderTargeted = false
 
@@ -24,88 +25,12 @@ struct SidebarView: View {
 
     private var sidebarList: some View {
         List {
-            Section {
-                ForEach(store.favorites, id: \.self) { url in
-                    row(url, symbol: SidebarStore.symbol(for: url), takesDrops: false)
-                        .contextMenu {
-                            if url.hasDirectoryPath {
-                                Button("Open in New Tab") { browser.newTab(at: url) }
-                                Button("Open in Terminal") { browser.openInTerminal(url) }
-                            } else {
-                                Button("Show in Finder") { browser.revealInFinder([url]) }
-                            }
-                            Divider()
-                            Button("Remove from Sidebar") { store.removeFavorite(url) }
-                        }
-                }
-                .onMove { store.moveFavorites(from: $0, to: $1) }
-                .dropDestination(for: URL.self) { urls, index in
-                    // Several files arrive in no particular order.
-                    store.insertFavorites(urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }, at: index)
-                }
-            } header: {
-                // The list itself refuses drops on section headers.
-                Text("Favorites")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay {
-                        FileDropArea(isTargeted: $isHeaderTargeted, onDrop: { store.insertFavorites($0, at: 0) }) {
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(Color.accentColor.opacity(isHeaderTargeted ? 0.25 : 0))
-                                .frame(height: 28)
-                        }
-                    }
-            }
-
-            Section("Servers") {
-                ForEach(connections.connections) { connection in
-                    serverRow(connection)
-                }
-                .onMove { connections.move(from: $0, to: $1) }
-                Button { browser.sheet = .connect(nil) } label: {
-                    Label("Connect…", systemImage: "plus")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Section(isExpanded: $showsRecents) {
-                ForEach(store.recents.prefix(8), id: \.self) { url in
-                    row(url, symbol: "clock")
-                        .contextMenu {
-                            Button("Add to Sidebar") { store.addFavorite(url) }
-                            Button("Open in New Tab") { browser.newTab(at: url) }
-                            Divider()
-                            Button("Clear Recents") { store.clearRecents() }
-                        }
-                }
-            } header: {
-                Text("Recent")
-            }
-
-            Section {
-                ForEach(locations.visible) { location in
-                    row(location.url, title: location.title, symbol: location.symbol)
-                        .contextMenu {
-                            Button("Open in New Tab") { browser.newTab(at: location.url) }
-                            Button("Open in Terminal") { browser.openInTerminal(location.url) }
-                            Divider()
-                            Button("Remove from Locations") { locations.remove(location) }
-                            Divider()
-                            locationCommands
-                        }
-                }
-            } header: {
-                HStack {
-                    Text("Locations")
-                    Spacer()
-                    Menu { locationCommands } label: { Image(systemName: "plus") }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help("Add or configure locations")
-                        .accessibilityLabel("Add or configure locations")
+            ForEach(settings.sidebarOrder) { section in
+                switch section {
+                case .favorites: favoritesSection
+                case .servers: serversSection
+                case .recent: recentSection
+                case .locations: locationsSection
                 }
             }
         }
@@ -121,6 +46,100 @@ struct SidebarView: View {
         }
     }
 
+    private var favoritesSection: some View {
+        Section {
+            ForEach(store.favorites, id: \.self) { url in
+                row(url, symbol: SidebarStore.symbol(for: url), takesDrops: false)
+                    .contextMenu {
+                        if url.hasDirectoryPath {
+                            Button("Open in New Tab") { browser.newTab(at: url) }
+                            Button("Open in Terminal") { browser.openInTerminal(url) }
+                        } else {
+                            Button("Show in Finder") { browser.revealInFinder([url]) }
+                        }
+                        Divider()
+                        Button("Remove from Sidebar") { store.removeFavorite(url) }
+                    }
+            }
+            .onMove { store.moveFavorites(from: $0, to: $1) }
+            .dropDestination(for: URL.self) { urls, index in
+                // Several files arrive in no particular order.
+                store.insertFavorites(urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }, at: index)
+            }
+        } header: {
+            // The list itself refuses drops on section headers.
+            Text("Favorites")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay {
+                    FileDropArea(isTargeted: $isHeaderTargeted, onDrop: { store.insertFavorites($0, at: 0) }) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color.accentColor.opacity(isHeaderTargeted ? 0.25 : 0))
+                            .frame(height: 28)
+                    }
+                }
+        }
+    }
+
+    private var serversSection: some View {
+        Section("Servers") {
+            ForEach(connections.connections) { connection in
+                serverRow(connection)
+            }
+            .onMove { connections.move(from: $0, to: $1) }
+            Button { browser.sheet = .connect(nil) } label: {
+                Label("Connect…", systemImage: "plus")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var recentSection: some View {
+        Section(isExpanded: $showsRecents) {
+            ForEach(store.recents.prefix(8), id: \.self) { url in
+                row(url, symbol: "clock")
+                    .contextMenu {
+                        Button("Add to Sidebar") { store.addFavorite(url) }
+                        Button("Open in New Tab") { browser.newTab(at: url) }
+                        Divider()
+                        Button("Clear Recents") { store.clearRecents() }
+                    }
+            }
+        } header: {
+            Text("Recent")
+        }
+    }
+
+    private var locationsSection: some View {
+        Section {
+            ForEach(locations.visible) { location in
+                row(location.url, title: location.title, symbol: location.symbol)
+                    .contextMenu {
+                        Button("Open in New Tab") { browser.newTab(at: location.url) }
+                        Button("Open in Terminal") { browser.openInTerminal(location.url) }
+                        Divider()
+                        Button("Remove from Locations") { locations.remove(location) }
+                        Divider()
+                        locationCommands
+                    }
+            }
+            .onMove { locations.moveVisible(from: $0, to: $1) }
+        } header: {
+            HStack {
+                Text("Locations")
+                Spacer()
+                Menu { locationCommands } label: { Image(systemName: "plus") }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Add or configure locations")
+                    .accessibilityLabel("Add or configure locations")
+            }
+        }
+    }
+
     @ViewBuilder
     private var locationCommands: some View {
         Button("Add Folder…") { locations.addFromPanel() }
@@ -132,7 +151,7 @@ struct SidebarView: View {
             }
         }
         Button("Configure Locations…") {
-            UserDefaults.standard.set(SettingsTab.locations.rawValue, forKey: SettingsTab.key)
+            UserDefaults.standard.set(SettingsTab.sidebar.rawValue, forKey: SettingsTab.key)
             openSettings()
         }
     }
