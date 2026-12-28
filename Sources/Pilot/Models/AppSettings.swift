@@ -60,7 +60,13 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(tintsFolderIcons, forKey: Keys.tintsFolderIcons) }
     }
 
+    /// The sidebar's sections from top to bottom; always contains each one once.
+    var sidebarOrder: [SidebarSection] {
+        didSet { UserDefaults.standard.set(sidebarOrder.map(\.rawValue), forKey: Keys.sidebarOrder) }
+    }
+
     private enum Keys {
+        static let sidebarOrder = "sidebarOrder"
         static let labelStyle = "labelStyle"
         static let tintsFolderIcons = "tintsFolderIcons"
         static let findsAppLeftovers = "findsAppLeftovers"
@@ -74,6 +80,7 @@ final class AppSettings {
     }
 
     init(defaults: UserDefaults = .standard) {
+        sidebarOrder = SidebarSection.order(from: defaults.stringArray(forKey: Keys.sidebarOrder) ?? [])
         labelStyle = defaults.string(forKey: Keys.labelStyle).flatMap(LabelStyle.init(rawValue:)) ?? .row
         tintsFolderIcons = defaults.object(forKey: Keys.tintsFolderIcons) as? Bool ?? true
         findsAppLeftovers = defaults.object(forKey: Keys.findsAppLeftovers) as? Bool ?? true
@@ -85,6 +92,36 @@ final class AppSettings {
         defaultSortCriteria = defaults.data(forKey: Keys.defaultSortCriteria)
             .flatMap { try? JSONDecoder().decode([SortCriterion].self, from: $0) } ?? SortCriterion.defaultOrder
         defaultViewMode = defaults.string(forKey: Keys.defaultViewMode).flatMap(ViewMode.init(rawValue:)) ?? .list
+    }
+}
+
+/// A section of the sidebar, in the standard order.
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case favorites, servers, recent, locations
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .favorites: "Favorites"
+        case .servers: "Servers"
+        case .recent: "Recent"
+        case .locations: "Locations"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .favorites: "star"
+        case .servers: "server.rack"
+        case .recent: "clock"
+        case .locations: "externaldrive"
+        }
+    }
+
+    /// The saved order, completed with sections it doesn't mention.
+    static func order(from saved: [String]) -> [SidebarSection] {
+        (saved.compactMap(SidebarSection.init(rawValue:)) + allCases).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }
 

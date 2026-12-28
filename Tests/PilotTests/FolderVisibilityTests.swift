@@ -111,6 +111,76 @@ final class FolderVisibilityTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: folder(1).path))
     }
 
+    func testLocationsCanBeReordered() throws {
+        let name = "pilot-test-\(UUID().uuidString)"
+        let (store, defaults) = try makeStore(name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        let disk = URL(fileURLWithPath: "/")
+        store.add(folder(1))
+        store.move(from: [2], to: 0)
+        XCTAssertEqual(store.all.map(\.url), [folder(1), disk, folder(0)])
+        XCTAssertEqual(try makeStore(name).0.all.map(\.url), [folder(1), disk, folder(0)])
+
+        store.setVisible(false, for: store.all[1])
+        store.moveVisible(from: [1], to: 0)
+        XCTAssertEqual(store.visible.map(\.url), [folder(0), folder(1)])
+        XCTAssertEqual(store.all.map(\.url), [folder(0), disk, folder(1)], "the hidden one keeps its place")
+    }
+
+    func testSidebarOrderIsCompletedAndShown() throws {
+        XCTAssertEqual(SidebarSection.order(from: []), SidebarSection.allCases)
+        XCTAssertEqual(SidebarSection.order(from: ["locations", "gone", "locations", "servers"]), [.locations, .servers, .favorites, .recent])
+
+        let settings = AppSettings.shared
+        let order = settings.sidebarOrder
+        defer { settings.sidebarOrder = order }
+        settings.sidebarOrder = [.locations, .favorites, .servers, .recent]
+        let browser = BrowserModel(url: root)
+        let window = ClickTests.show(SidebarView(browser: browser), size: NSSize(width: 260, height: 760))
+        defer { window.close() }
+        let table = try XCTUnwrap(ClickTests.tables(in: window.contentView!).first)
+        ClickTests.click(row: 1, x: 90, in: table)
+        ClickTests.pump(0.3)
+        XCTAssertEqual(browser.activePane.url, LocationStore.shared.visible.first?.url, "Locations is on top now")
+        XCTAssertEqual(AppSettings().sidebarOrder.first, .locations)
+    }
+
+    /// Every label must fit: nothing may be wider than the window's content.
+    func testSettingsAreWideEnough() throws {
+        for tab in ["general", "sidebar"] {
+            let host = tab == "general"
+                ? NSHostingView(rootView: AnyView(GeneralSettings().environment(AppSettings.shared)))
+                : NSHostingView(rootView: AnyView(SidebarSettings().environment(AppSettings.shared)))
+            let size = host.fittingSize
+            XCTAssertGreaterThanOrEqual(size.width, 460)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.close() }
+            ClickTests.pump(0.4)
+            func controls(_ view: NSView) -> [NSView] { (view is NSButton || view is NSPopUpButton ? [view] : []) + view.subviews.flatMap(controls) }
+            for control in controls(host) {
+                let frame = control.convert(control.bounds, to: host)
+                XCTAssert(frame.minX >= 0 && frame.maxX <= size.width, "\(tab): \(frame) exceeds \(size)")
+            }
+            print("\(tab): \(size)")
+            if let folder = ProcessInfo.processInfo.environment["PILOT_SNAPSHOTS"] {
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                    NSColor(white: 0.2, alpha: 1).setFill()
+                    host.bounds.fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/tab-\(tab).png"))
+            }
+        }
+    }
+
     func testCloudTitles() {
         func title(_ name: String) -> String { Location(url: URL(fileURLWithPath: "/x/\(name)", isDirectory: true), kind: .cloud).title }
         XCTAssertEqual(title("OneDrive-Firma-Nord"), "OneDrive – Firma-Nord")
@@ -124,7 +194,7 @@ final class FolderVisibilityTests: XCTestCase {
         store.add(folder(1))
         defer { store.all.filter { $0.url == folder(1) }.forEach(store.remove) }
         let sidebar = ClickTests.show(SidebarView(browser: BrowserModel(url: root)), size: NSSize(width: 260, height: 760))
-        let settings = ClickTests.show(LocationSettings(), size: NSSize(width: 460, height: 420))
+        let settings = ClickTests.show(SidebarSettings(), size: NSSize(width: 520, height: 520))
         defer { sidebar.close(); settings.close() }
         ClickTests.pump(0.3)
         guard let folder = ProcessInfo.processInfo.environment["PILOT_SNAPSHOTS"] else { return }

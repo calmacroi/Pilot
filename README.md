@@ -61,18 +61,19 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
   into folders), Return or a click goes there.
 - **Inspector** — preview, size (folder sizes computed), dates, path and permissions for the selection.
 - **Drop Stack** — bottom of the sidebar: drop files from anywhere, then copy or move them all to the current folder.
-- **Sidebar** — drop folders or files on Favorites to add them there (nothing is copied or moved), reorder favorites by dragging, right-click to remove, recent folders below (also Go ▸ Recent Folders).
+- **Sidebar** — drop folders or files on Favorites to add them there (nothing is copied or moved), reorder favorites by dragging, right-click to remove, recent folders below
+  (also Go ▸ Recent Folders). Settings ▸ Sidebar sets the order of the sections and of the locations.
 - **Sorting** — sort by name, date added, modified or created, kind, file type and size, several at once:
   the toolbar's Sort button lists the levels highest priority first (drag to reorder, pick direction,
   add or remove levels). Clicking a column header makes that column the top level. "Folders always on top"
   is a separate switch there and in the View menu. Right-click the list header to show or hide columns.
 - **Color labels** — right-click ▸ Color, File ▸ Color or the inspector. These are Finder's own color tags, so both
   apps show the same; other tags are kept. Settings (⌘,) choose between coloring the whole row, the name only or
-  nothing, and whether folder icons are colored too. Not available for files on servers.
+  nothing, and whether folder icons are colored too; the sidebar follows the same settings. Not available for files on servers.
 - **Hidden files per folder** — ⇧⌘., the eye in the toolbar or a right-click shows or hides them for one folder, and
   Pilot remembers it for that folder. Settings ▸ General sets what all other folders do.
 - **Locations** — disks and cloud folders (iCloud Drive, OneDrive, Google Drive, Dropbox …) are found by themselves.
-  Settings ▸ Locations chooses which ones the sidebar shows and adds other folders; the section's + and a right-click
+  Settings ▸ Sidebar chooses which ones the sidebar shows and adds other folders; the section's + and a right-click
   do the same. Removing a location never touches the folder.
 - **Sorting per folder** — every folder remembers its own order, also after being renamed or moved, and in column
   view each column follows its folder's. The path bar shows the current one (colored if it is the folder's own;
