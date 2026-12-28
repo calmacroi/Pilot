@@ -11,6 +11,8 @@ struct SidebarView: View {
     @Environment(AppSettings.self) private var settings
     @State private var showsRecents = true
     @State private var isHeaderTargeted = false
+    /// Colors of the shown entries, read only when they may have changed.
+    @State private var labels: [URL: FileLabel] = [:]
 
     var body: some View {
         // The Drop Stack sits below the list, not in a safe-area inset: an inset overlaps the
@@ -43,7 +45,10 @@ struct SidebarView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             locations.refresh()
+            readLabels()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pilotLabelsChanged)) { _ in readLabels() }
+        .onChange(of: shownURLs, initial: true) { readLabels() }
     }
 
     private var favoritesSection: some View {
@@ -182,20 +187,55 @@ struct SidebarView: View {
         }
     }
 
+    @ViewBuilder
+    private func rowBackground(isCurrent: Bool, color: Color?) -> some View {
+        if isCurrent || color != nil {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(color?.opacity(0.4) ?? Color.accentColor.opacity(0.15))
+                .strokeBorder(isCurrent && color != nil ? Color.primary.opacity(0.5) : .clear, lineWidth: 1)
+                .padding(.horizontal, color == nil ? 0 : 6)
+                .padding(.vertical, color == nil ? 0 : 1)
+        }
+    }
+
+    private var shownURLs: Set<URL> {
+        Set(store.favorites + store.recents.prefix(8) + locations.visible.map(\.url))
+    }
+
+    private func readLabels() {
+        var found: [URL: FileLabel] = [:]
+        // New URLs, because the shown ones may still hold values from before the change.
+        for url in shownURLs { found[url] = FileLabelStore.label(of: URL(fileURLWithPath: url.path)) }
+        if found != labels { labels = found }
+    }
+
     /// `takesDrops`: whether files dropped on the row go into its folder.
     @ViewBuilder
     private func row(_ url: URL, title: String? = nil, symbol: String, takesDrops: Bool = true) -> some View {
         let isCurrent = browser.activePane.url == url
+        let color = labels[url].map { Color(nsColor: $0.color) }
         let button = Button {
             if url.hasDirectoryPath { browser.activePane.openAsRoot(url) } else { NSWorkspace.shared.open(url) }
         } label: {
-            Label(title ?? url.displayName, systemImage: symbol)
+            Label {
+                Text(title ?? url.displayName)
+                    .padding(.horizontal, 5)
+                    .background((settings.labelStyle == .name ? color?.opacity(0.5) : nil) ?? .clear, in: Capsule())
+                    .padding(.horizontal, -5)
+            } icon: {
+                // On a row of the same color a colored line icon would hardly show.
+                if settings.tintsFolderIcons, settings.labelStyle != .row, let color {
+                    Image(systemName: symbol).foregroundStyle(color)
+                } else {
+                    Image(systemName: symbol)
+                }
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fontWeight(isCurrent ? .semibold : .regular)
-        .listRowBackground(isCurrent ? Color.accentColor.opacity(0.15).clipShape(RoundedRectangle(cornerRadius: 5)) : nil)
+        .listRowBackground(rowBackground(isCurrent: isCurrent, color: settings.labelStyle == .row ? color : nil))
         .help(url.path)
         if takesDrops {
             button.dropDestination(for: URL.self) { urls, _ in browser.drop(urls, into: url) }

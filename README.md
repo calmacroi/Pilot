@@ -69,7 +69,7 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
   is a separate switch there and in the View menu. Right-click the list header to show or hide columns.
 - **Color labels** — right-click ▸ Color, File ▸ Color or the inspector. These are Finder's own color tags, so both
   apps show the same; other tags are kept. Settings (⌘,) choose between coloring the whole row, the name only or
-  nothing, and whether folder icons are colored too. Not available for files on servers.
+  nothing, and whether folder icons are colored too; the sidebar follows the same settings. Not available for files on servers.
 - **Hidden files per folder** — ⇧⌘., the eye in the toolbar or a right-click shows or hides them for one folder, and
   Pilot remembers it for that folder. Settings ▸ General sets what all other folders do.
 - **Locations** — disks and cloud folders (iCloud Drive, OneDrive, Google Drive, Dropbox …) are found by themselves.

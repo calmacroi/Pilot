@@ -113,6 +113,52 @@ final class LabelTests: XCTestCase {
         }
     }
 
+    func testSidebarShowsAndFollowsColors() throws {
+        let store = SidebarStore.shared, settings = AppSettings.shared
+        let favorites = store.favorites, style = settings.labelStyle
+        favorites.forEach(store.removeFavorite)
+        defer {
+            store.favorites.forEach(store.removeFavorite)
+            favorites.forEach(store.addFavorite)
+            settings.labelStyle = style
+        }
+        for (index, label) in FileLabel.allCases.enumerated() {
+            try FileLabelStore.set(label, on: folder(index))
+            store.addFavorite(folder(index))
+        }
+        store.addFavorite(folder(7))
+        settings.labelStyle = .row
+        let browser = BrowserModel(url: folder(2))
+        let window = ClickTests.show(SidebarView(browser: browser), size: NSSize(width: 260, height: 620))
+        defer { window.close() }
+        let view = try XCTUnwrap(window.contentView)
+        let table = try XCTUnwrap(ClickTests.tables(in: view).first)
+
+        /// How colorful a row is right of its name.
+        func saturation(row: Int) throws -> CGFloat {
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let point = table.convert(NSPoint(x: 200, y: table.rect(ofRow: row).midY), to: view)
+            let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+            let y = view.isFlipped ? point.y : view.bounds.height - point.y
+            return try XCTUnwrap(rep.colorAt(x: Int(point.x * scale), y: Int(y * scale))?.usingColorSpace(.deviceRGB)).saturationComponent
+        }
+        XCTAssertGreaterThan(try saturation(row: 1), 0.2, "red")
+        XCTAssertLessThan(try saturation(row: 8), 0.1, "no color")
+        snapshot(window, "sidebar-row")
+
+        browser.setLabel(.green, on: [folder(7)])
+        browser.setLabel(nil, on: [folder(0)])
+        ClickTests.pump(0.4)
+        XCTAssertGreaterThan(try saturation(row: 8), 0.2, "follows a new color")
+        XCTAssertLessThan(try saturation(row: 1), 0.1, "follows a removed color")
+
+        settings.labelStyle = .name
+        ClickTests.pump(0.3)
+        XCTAssertLessThan(try saturation(row: 8), 0.1)
+        snapshot(window, "sidebar-name")
+    }
+
     /// Saves what the window shows if `PILOT_SNAPSHOTS` names a folder.
     private func snapshot(_ window: NSWindow, _ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["PILOT_SNAPSHOTS"], let view = window.contentView else { return }
