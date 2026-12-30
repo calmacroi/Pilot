@@ -23,6 +23,11 @@ struct SidebarView: View {
             DropStackView(browser: browser)
                 .padding(8)
         }
+        .background {
+            Color(nsColor: .windowBackgroundColor)
+                .opacity(1 - Double(settings.sidebarTransparency) / 100)
+                .ignoresSafeArea()
+        }
     }
 
     private var sidebarList: some View {
@@ -37,6 +42,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             locations.refresh()
         }
@@ -191,7 +197,7 @@ struct SidebarView: View {
     private func rowBackground(isCurrent: Bool, color: Color?) -> some View {
         if isCurrent || color != nil {
             RoundedRectangle(cornerRadius: 5)
-                .fill(color?.opacity(0.4) ?? Color.accentColor.opacity(0.15))
+                .fill(color ?? Color.accentColor.opacity(0.15))
                 .strokeBorder(isCurrent && color != nil ? Color.primary.opacity(0.5) : .clear, lineWidth: 1)
                 .padding(.horizontal, color == nil ? 0 : 6)
                 .padding(.vertical, color == nil ? 0 : 1)
@@ -214,20 +220,22 @@ struct SidebarView: View {
     private func row(_ url: URL, title: String? = nil, symbol: String, takesDrops: Bool = true) -> some View {
         let isCurrent = browser.activePane.url == url
         let color = labels[url].map { Color(nsColor: $0.color) }
+        let textColor = labels[url].map { Color(nsColor: $0.textColor) }
         let button = Button {
             if url.hasDirectoryPath { browser.activePane.openAsRoot(url) } else { NSWorkspace.shared.open(url) }
         } label: {
             Label {
                 Text(title ?? url.displayName)
+                    .foregroundStyle((settings.labelStyle == .off ? nil : textColor) ?? .primary)
                     .padding(.horizontal, 5)
-                    .background((settings.labelStyle == .name ? color?.opacity(0.5) : nil) ?? .clear, in: Capsule())
+                    .background((settings.labelStyle == .name ? color : nil) ?? .clear, in: Capsule())
                     .padding(.horizontal, -5)
             } icon: {
                 // On a row of the same color a colored line icon would hardly show.
                 if settings.tintsFolderIcons, settings.labelStyle != .row, let color {
                     Image(systemName: symbol).foregroundStyle(color)
                 } else {
-                    Image(systemName: symbol)
+                    Image(systemName: symbol).foregroundStyle((settings.labelStyle == .row ? textColor : nil) ?? .primary)
                 }
             }
                 .frame(maxWidth: .infinity, alignment: .leading)

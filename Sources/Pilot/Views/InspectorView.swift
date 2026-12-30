@@ -57,19 +57,22 @@ private struct RemoteInspector: View {
     }
 }
 
-/// Row of color swatches; the first one removes the color.
+/// Color swatches; the first one removes the color, the last one chooses a new one.
 private struct LabelPicker: View {
     let selected: FileLabel?
     let onPick: (FileLabel?) -> Void
+    let onChoose: () -> Void
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        HStack(spacing: 7) {
-            Button { onPick(nil) } label: { Image(systemName: "xmark.circle").frame(width: 16, height: 16) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 18, maximum: 18), spacing: 6)], alignment: .leading, spacing: 6) {
+            Button { onPick(nil) } label: { Image(systemName: "xmark.circle").frame(width: 18, height: 18) }
                 .help("None")
                 .accessibilityLabel("No color")
-            ForEach(FileLabel.allCases) { label in
+            ForEach(settings.labels(including: [selected].compactMap { $0 })) { label in
                 Button { onPick(label) } label: {
                     Circle().fill(Color(nsColor: label.color))
+                        .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
                         .frame(width: 14, height: 14)
                         .padding(2)
                         .overlay { if label == selected { Circle().strokeBorder(.primary, lineWidth: 1.5) } }
@@ -77,7 +80,15 @@ private struct LabelPicker: View {
                 .help(label.title)
                 .accessibilityLabel(label.title)
                 .accessibilityAddTraits(label == selected ? .isSelected : [])
+                .contextMenu {
+                    if settings.customLabels.contains(label) {
+                        Button("Remove from Colors") { settings.customLabels.removeAll { $0 == label } }
+                    }
+                }
             }
+            Button(action: onChoose) { Image(systemName: "plus.circle").frame(width: 18, height: 18) }
+                .help("Other Color…")
+                .accessibilityLabel("Other color")
         }
         .buttonStyle(.plain)
     }
@@ -91,11 +102,12 @@ private struct ItemInspector: View {
     @State private var folderSize: Int64?
     @State private var info = ItemInfo()
     @State private var label: FileLabel?
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Image(nsImage: thumbnail ?? IconCache.icon(for: url))
+                Image(nsImage: tintedFolder ?? thumbnail ?? IconCache.icon(for: url))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: 180)
@@ -114,7 +126,7 @@ private struct ItemInspector: View {
                 }
 
                 section("Color") {
-                    LabelPicker(selected: label) { browser.setLabel($0, on: [url]) }
+                    LabelPicker(selected: label) { browser.setLabel($0, on: [url]) } onChoose: { browser.chooseColor(for: [url]) }
                 }
 
                 section("Where") {
@@ -153,6 +165,11 @@ private struct ItemInspector: View {
             )
             thumbnail = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }
+    }
+
+    private var tintedFolder: NSImage? {
+        guard info.isFolder, let label, settings.tintsFolderIcons else { return nil }
+        return IconCache.icon(for: url, folderLabel: label)
     }
 
     private var sizeText: String {

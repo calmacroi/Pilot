@@ -65,7 +65,25 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(sidebarOrder.map(\.rawValue), forKey: Keys.sidebarOrder) }
     }
 
+    /// How much of what is behind the window shows through the sidebar, in percent: 0 is solid,
+    /// 100 the full effect macOS offers.
+    var sidebarTransparency: Int {
+        didSet { UserDefaults.standard.set(sidebarTransparency, forKey: Keys.sidebarTransparency) }
+    }
+
+    /// Colors the user chose, offered after Finder's own.
+    var customLabels: [FileLabel] {
+        didSet { UserDefaults.standard.set(customLabels.compactMap(\.hex), forKey: Keys.customLabels) }
+    }
+
+    /// Every color on offer, followed by those of `used` that are no longer among them.
+    func labels(including used: [FileLabel] = []) -> [FileLabel] {
+        (FileLabel.standard + customLabels + used).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     private enum Keys {
+        static let customLabels = "customLabels"
+        static let sidebarTransparency = "sidebarTransparency"
         static let sidebarOrder = "sidebarOrder"
         static let labelStyle = "labelStyle"
         static let tintsFolderIcons = "tintsFolderIcons"
@@ -81,6 +99,8 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         sidebarOrder = SidebarSection.order(from: defaults.stringArray(forKey: Keys.sidebarOrder) ?? [])
+        sidebarTransparency = min(max(defaults.object(forKey: Keys.sidebarTransparency) as? Int ?? 100, 0), 100)
+        customLabels = (defaults.stringArray(forKey: Keys.customLabels) ?? []).compactMap(FileLabel.init(hex:))
         labelStyle = defaults.string(forKey: Keys.labelStyle).flatMap(LabelStyle.init(rawValue:)) ?? .row
         tintsFolderIcons = defaults.object(forKey: Keys.tintsFolderIcons) as? Bool ?? true
         findsAppLeftovers = defaults.object(forKey: Keys.findsAppLeftovers) as? Bool ?? true

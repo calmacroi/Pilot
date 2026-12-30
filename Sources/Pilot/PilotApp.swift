@@ -16,6 +16,11 @@ struct PilotApp: App {
             PilotCommands(settings: settings)
         }
 
+        Window("Pilot Help", id: HelpView.windowID) {
+            HelpView()
+        }
+        .defaultSize(width: 860, height: 620)
+
         Settings {
             SettingsView()
                 .environment(settings)

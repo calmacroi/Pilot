@@ -324,11 +324,16 @@ private final class FileScrollView: NSScrollView {
 final class LabelRowView: NSTableRowView {
     var label: FileLabel?
 
+    override var isSelected: Bool {
+        didSet { subviews.forEach { ($0 as? FileCell)?.updateColors() } }
+    }
+
     override func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
         guard let label else { return }
-        label.color.withAlphaComponent(0.4).setFill()
-        bounds.fill(using: .sourceOver)
+        label.color.setFill()
+        // The gap keeps neighbors of the same color apart.
+        NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 1).fill()
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
@@ -344,7 +349,8 @@ private final class FileCell: NSTableCellView {
     private let label = NSTextField(labelWithString: "")
     private let icon = NSImageView()
     /// Color drawn behind the name.
-    private var nameColor: NSColor?
+    private var nameLabel: FileLabel?
+    private var item: FileItem?
     private let arrow = NSImageView(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Folder")!)
 
     init(column: FileColumn, showsArrow: Bool) {
@@ -389,23 +395,42 @@ private final class FileCell: NSTableCellView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let nameColor else { return }
+        guard let nameLabel else { return }
         var rect = convert(label.bounds, from: label)
         rect.size.width = min(rect.width, label.intrinsicContentSize.width)
-        nameColor.withAlphaComponent(0.5).setFill()
+        nameLabel.color.setFill()
         NSBezierPath(roundedRect: rect.insetBy(dx: -4, dy: -1), xRadius: 8, yRadius: 8).fill()
     }
 
     override func layout() {
         super.layout()
-        if nameColor != nil { needsDisplay = true }
+        if nameLabel != nil { needsDisplay = true }
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        updateColors()
+    }
+
+    /// Keeps text and icon visible on the color behind them.
+    func updateColors() {
+        let row = superview as? LabelRowView
+        let rowLabel = row?.isSelected == true ? nil : row?.label
+        if let behind = column == .name ? nameLabel ?? rowLabel : rowLabel {
+            label.textColor = column == .name ? behind.textColor : behind.textColor.withAlphaComponent(0.8)
+        } else {
+            label.textColor = column == .name ? .labelColor : .secondaryLabelColor
+        }
+        arrow.contentTintColor = rowLabel?.textColor ?? .secondaryLabelColor
+        if let item { icon.image = rowLabel.map { IconCache.iconOnLabel(for: item, $0) } ?? IconCache.icon(for: item) }
     }
 
     func show(_ item: FileItem, labelStyle: LabelStyle) {
         label.stringValue = column.text(for: item)
         guard column == .name else { return }
-        icon.image = IconCache.icon(for: item)
-        nameColor = labelStyle == .name ? item.label?.color : nil
+        self.item = item
+        nameLabel = labelStyle == .name ? item.label : nil
+        updateColors()
         needsDisplay = true
         arrow.isHidden = !item.isBrowsable
         alphaValue = item.isHidden ? 0.55 : 1
