@@ -51,12 +51,19 @@ struct PilotCommands: Commands {
             Menu("Color") {
                 Button("None") { setLabel(nil) }
                     .keyboardShortcut("0", modifiers: .control)
-                ForEach(Array(FileLabel.allCases.enumerated()), id: \.element) { index, label in
+                ForEach(Array(FileLabel.standard.enumerated()), id: \.element) { index, label in
                     Button { setLabel(label) } label: {
                         Label { Text(label.title) } icon: { Image(nsImage: label.swatch) }
                     }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .control)
                 }
+                Divider()
+                ForEach(settings.customLabels) { label in
+                    Button { setLabel(label) } label: {
+                        Label { Text(label.title) } icon: { Image(nsImage: label.swatch) }
+                    }
+                }
+                Button("Other Color…") { withPane { browser, pane in browser.chooseColor(for: pane.selectedURLs) } }
             }
             .disabled(browser == nil)
             Menu("Compress") {
@@ -205,6 +212,13 @@ struct PilotCommands: Commands {
                 .keyboardShortcut("g", modifiers: [.command, .shift])
         }
 
+        CommandGroup(replacing: .help) {
+            Button("Pilot Help") { openHelp(nil) }
+                .keyboardShortcut("?")
+            Button("Keyboard Shortcuts") { openHelp("shortcuts") }
+            Button("Connecting to a Server") { openHelp("sftp") }
+        }
+
         CommandGroup(before: .windowList) {
             Button("Show Previous Tab") { browser?.selectTab(offset: -1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
@@ -226,6 +240,11 @@ struct PilotCommands: Commands {
             }
             Divider()
         }
+    }
+
+    private func openHelp(_ topicID: String?) {
+        if let topicID { HelpNavigator.shared.topicID = topicID }
+        openWindow(id: HelpView.windowID)
     }
 
     private func goButton(_ title: String, _ path: String, _ key: KeyEquivalent, modifiers: EventModifiers = [.command, .shift]) -> some View {

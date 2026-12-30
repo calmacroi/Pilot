@@ -499,11 +499,25 @@ final class BrowserModel {
         for pane in tabs.flatMap({ [$0.left, $0.right].compactMap { $0 } }) where !pane.url.isRemote { pane.reload() }
     }
 
-    /// Colors the items, or removes the color if they all have it already. Items on servers are left out.
-    func setLabel(_ label: FileLabel?, on urls: [URL]) {
+    /// Asks for a color, gives it to the items and adds it to the colors on offer.
+    func chooseColor(for urls: [URL]) {
+        let urls = urls.filter(\.isFileURL)
+        guard let first = urls.first else { return }
+        let title = urls.count == 1 ? "Color for “\(first.lastPathComponent)”" : "Color for \(urls.count) Items"
+        ColorPanel.shared.pick(title: title, initial: FileLabelStore.label(of: first)?.color) { [weak self] color in
+            guard let label = FileLabel(color: color) else { return }
+            let settings = AppSettings.shared
+            if !settings.customLabels.contains(label) { settings.customLabels.append(label) }
+            self?.setLabel(label, on: urls, toggles: false)
+        }
+    }
+
+    /// Colors the items; if `toggles` is set and they all have the color already, removes it.
+    /// Items on servers are left out.
+    func setLabel(_ label: FileLabel?, on urls: [URL], toggles: Bool = true) {
         let urls = urls.filter(\.isFileURL)
         guard !urls.isEmpty else { return }
-        let removes = label == nil || urls.allSatisfy { FileLabelStore.label(of: $0) == label }
+        let removes = label == nil || toggles && urls.allSatisfy { FileLabelStore.label(of: $0) == label }
         var failures: [String] = []
         for url in urls {
             do { try FileLabelStore.set(removes ? nil : label, on: url) } catch { failures.append(error.localizedDescription) }

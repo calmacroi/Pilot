@@ -301,7 +301,23 @@ struct SidebarSettings: View {
     var body: some View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 8) {
-            Text("Order of Sections").font(.headline)
+            Text("Transparency").font(.headline)
+            HStack {
+                Slider(
+                    value: Binding(get: { Double(settings.sidebarTransparency) }, set: { settings.sidebarTransparency = Int($0.rounded()) }),
+                    in: 0...100
+                ) {
+                    Text("Transparency")
+                } minimumValueLabel: {
+                    Text("Solid").foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Text("Transparent").foregroundStyle(.secondary)
+                }
+                .labelsHidden()
+                Text("\(settings.sidebarTransparency) %").monospacedDigit().frame(width: 48, alignment: .trailing)
+            }
+
+            Text("Order of Sections").font(.headline).padding(.top, 8)
             List {
                 ForEach(settings.sidebarOrder) { section in
                     row(at: settings.sidebarOrder.firstIndex(of: section) ?? 0, of: settings.sidebarOrder.count, title: section.title) {
@@ -366,6 +382,27 @@ struct SidebarSettings: View {
     }
 }
 
+/// The colors the user added, each with a button that takes it off the list.
+private struct CustomColorList: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
+            ForEach(settings.customLabels) { label in
+                HStack(spacing: 3) {
+                    Circle().fill(Color(nsColor: label.color)).frame(width: 16, height: 16)
+                        .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
+                    Button { settings.customLabels.removeAll { $0 == label } } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(label.title)")
+                }
+                .help("\(label.title). Removing it here doesn't change files that have it.")
+            }
+        }
+        .frame(width: 270)
+    }
+}
+
 struct GeneralSettings: View {
     @Environment(AppSettings.self) private var settings
 
@@ -386,6 +423,9 @@ struct GeneralSettings: View {
                 ForEach(LabelStyle.allCases) { Text($0.title).tag($0) }
             }
             Toggle("Color the icons of labeled folders", isOn: $settings.tintsFolderIcons)
+            if !settings.customLabels.isEmpty {
+                LabeledContent("Your colors:") { CustomColorList() }
+            }
             Toggle("Find leftover files when deleting an app", isOn: $settings.findsAppLeftovers)
         }
         .padding(20)

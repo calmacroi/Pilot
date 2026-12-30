@@ -113,13 +113,16 @@ struct FileMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(item("None") { browser.setLabel(nil, on: urls) })
-        for label in FileLabel.allCases {
+        for label in AppSettings.shared.labels(including: files.compactMap(\.label)) {
+            if label == AppSettings.shared.customLabels.first { menu.addItem(.separator()) }
             let entry = item(label.title) { browser.setLabel(label, on: urls) }
             entry.image = label.swatch
             let count = files.filter { $0.label == label }.count
             entry.state = count == 0 ? .off : count == files.count ? .on : .mixed
             menu.addItem(entry)
         }
+        menu.addItem(.separator())
+        menu.addItem(item("Other Color…") { browser.chooseColor(for: urls) })
         let parent = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
         parent.submenu = menu
         return parent

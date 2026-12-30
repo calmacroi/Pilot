@@ -17,6 +17,8 @@ swift test                        # includes SFTP tests against a private sshd o
 You can also open `Package.swift` in Xcode and run the `Pilot` scheme. Preferences (terminal app,
 default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 
+The app has its own help with instructions for every feature: Help ▸ Pilot Help (⌘?).
+
 ## Shortcuts
 
 | Action | Keys |
@@ -62,7 +64,8 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 - **Inspector** — preview, size (folder sizes computed), dates, path and permissions for the selection.
 - **Drop Stack** — bottom of the sidebar: drop files from anywhere, then copy or move them all to the current folder.
 - **Sidebar** — drop folders or files on Favorites to add them there (nothing is copied or moved), reorder favorites by dragging, right-click to remove, recent folders below
-  (also Go ▸ Recent Folders). Settings ▸ Sidebar sets the order of the sections and of the locations.
+  (also Go ▸ Recent Folders). Settings ▸ Sidebar sets the order of the sections and of the locations,
+  and how transparent the sidebar is.
 - **Sorting** — sort by name, date added, modified or created, kind, file type and size, several at once:
   the toolbar's Sort button lists the levels highest priority first (drag to reorder, pick direction,
   add or remove levels). Clicking a column header makes that column the top level. "Folders always on top"
@@ -70,6 +73,8 @@ default view, hidden files, folder sizes) are under Pilot ▸ Settings (⌘,).
 - **Color labels** — right-click ▸ Color, File ▸ Color or the inspector. These are Finder's own color tags, so both
   apps show the same; other tags are kept. Settings (⌘,) choose between coloring the whole row, the name only or
   nothing, and whether folder icons are colored too; the sidebar follows the same settings. Not available for files on servers.
+  "Other Color…" opens a color picker; chosen colors join the seven standard ones. Finder shows the closest color it has,
+  with a tag named after the value (`#1F8A70`). Remove a color in the inspector (right-click) or in Settings ▸ General.
 - **Hidden files per folder** — ⇧⌘., the eye in the toolbar or a right-click shows or hides them for one folder, and
   Pilot remembers it for that folder. Settings ▸ General sets what all other folders do.
 - **Locations** — disks and cloud folders (iCloud Drive, OneDrive, Google Drive, Dropbox …) are found by themselves.
@@ -104,6 +109,7 @@ drop moves, across volumes it copies, like Finder.
 - `Services/` — file operations and clipboard, folder watcher, folder sizes, batch renamer, folder comparer, terminal launcher
 - `Views/` — window, tab bar, sidebar and Drop Stack, list and column views, inspector, tool sheets
 - `Commands/` — menu bar and keyboard shortcuts
+- `Help/` — the help window and its texts (`HelpContent.swift`); update them together with the features
 
 ## App icon
 
